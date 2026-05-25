@@ -41,11 +41,12 @@ enum URLNormalizer {
     }
 
     private static func looksLikeLocalAddress(_ text: String) -> Bool {
-        if text.hasPrefix("localhost:") || text == "localhost" {
+        let host = candidateHost(from: text)
+
+        if host == "localhost" {
             return true
         }
 
-        let host = text.split(separator: ":").first.map(String.init) ?? text
         let parts = host.split(separator: ".")
         guard parts.count == 4 else {
             return false
@@ -57,6 +58,11 @@ enum URLNormalizer {
             }
             return String(part) == "\(value)"
         }
+    }
+
+    private static func candidateHost(from text: String) -> String {
+        let separators: Set<Character> = [":", "/"]
+        return text.split(whereSeparator: { separators.contains($0) }).first.map(String.init) ?? text
     }
 
     private static func looksLikeDomain(_ text: String) -> Bool {
