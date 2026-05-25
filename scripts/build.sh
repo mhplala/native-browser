@@ -24,7 +24,6 @@ printf "APPL????" > "$CONTENTS_DIR/PkgInfo"
 
 if [[ "$WITH_CEF" == "1" ]]; then
   CEF_ROOT="$ROOT_DIR/Vendor/CEF/current"
-  CEF_WRAPPER="$("$ROOT_DIR/scripts/build-cef-wrapper.sh")"
   CEF_FRAMEWORK="$CEF_ROOT/Release/Chromium Embedded Framework.framework"
   HELPER_APP="$FRAMEWORKS_DIR/NativeBrowser Helper.app"
   HELPER_CONTENTS="$HELPER_APP/Contents"
@@ -41,6 +40,8 @@ if [[ "$WITH_CEF" == "1" ]]; then
     exit 1
   fi
 
+  CEF_WRAPPER="$("$ROOT_DIR/scripts/build-cef-wrapper.sh")"
+
   cp -R "$CEF_FRAMEWORK" "$FRAMEWORKS_DIR/"
   mkdir -p "$HELPER_MACOS"
   cp "$ROOT_DIR/Resources/HelperInfo.plist" "$HELPER_CONTENTS/Info.plist"
@@ -55,7 +56,9 @@ if [[ "$WITH_CEF" == "1" ]]; then
     "$ROOT_DIR/Sources/NativeBrowser/Chromium/CEFHelperMain.mm" \
     "$CEF_WRAPPER" \
     -framework Cocoa \
+    -framework "Chromium Embedded Framework" \
     -F"$FRAMEWORKS_DIR" \
+    -Wl,-rpath,@executable_path/../../../ \
     -o "$HELPER_MACOS/NativeBrowser Helper"
 
   swiftc \
