@@ -13,10 +13,10 @@ The script downloads the latest stable macOS arm64 standard CEF archive from the
 On May 25, 2026 the index resolved the current macOS arm64 standard build to:
 
 ```text
-cef_binary_144.0.26+g8b05ce5+chromium-144.0.7559.252_macosarm64.tar.bz2
+cef_binary_148.0.9+g0d9d52a+chromium-148.0.7778.180_macosarm64.tar.bz2
 ```
 
-Large CEF files stay outside git. The app bundle copies these runtime pieces during `scripts/build.sh --with-cef`:
+Large CEF files stay outside git. Once CEF build support is added, `scripts/build.sh --with-cef` will copy these runtime pieces into the app bundle:
 
 - `Chromium Embedded Framework.framework` to `NativeBrowser.app/Contents/Frameworks/`
 - `NativeBrowser Helper.app` to `NativeBrowser.app/Contents/Frameworks/`

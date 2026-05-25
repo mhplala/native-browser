@@ -26,29 +26,37 @@ mkdir -p "$DOWNLOAD_DIR"
 
 curl -fsSL "$INDEX_URL" -o "$INDEX_FILE"
 
-FILE_NAME="$(
-  jq -r --arg platform "$PLATFORM" --arg channel "$CHANNEL" --arg type "$BUILD_TYPE" '
-    first(
+BUILD_INFO="$(
+  jq -c --arg platform "$PLATFORM" --arg channel "$CHANNEL" --arg type "$BUILD_TYPE" '
+    [
       .[$platform].versions[]
       | select(.channel == $channel)
+      | . as $version
       | .files[]
       | select(.type == $type)
-      | .name
-    )
+      | {
+          name,
+          sha1,
+          chromium_version: $version.chromium_version,
+          cef_version: $version.cef_version
+        }
+    ]
+    | sort_by([
+        (.chromium_version | split(".") | map(tonumber)),
+        (.cef_version | split("+")[0] | split(".") | map(tonumber)),
+        .name
+      ])
+    | last // empty
   ' "$INDEX_FILE"
 )"
 
-SHA1="$(
-  jq -r --arg platform "$PLATFORM" --arg channel "$CHANNEL" --arg type "$BUILD_TYPE" --arg name "$FILE_NAME" '
-    first(
-      .[$platform].versions[]
-      | select(.channel == $channel)
-      | .files[]
-      | select(.type == $type and .name == $name)
-      | .sha1
-    )
-  ' "$INDEX_FILE"
-)"
+if [[ -n "$BUILD_INFO" ]]; then
+  FILE_NAME="$(jq -r '.name // empty' <<<"$BUILD_INFO")"
+  SHA1="$(jq -r '.sha1 // empty' <<<"$BUILD_INFO")"
+else
+  FILE_NAME=""
+  SHA1=""
+fi
 
 if [[ -z "$FILE_NAME" || "$FILE_NAME" == "null" || -z "$SHA1" || "$SHA1" == "null" ]]; then
   echo "Could not resolve a CEF build for platform=$PLATFORM channel=$CHANNEL type=$BUILD_TYPE" >&2
@@ -81,6 +89,9 @@ fi
 EXTRACTED_ROOT="$(tar -tjf "$ARCHIVE" | head -n 1 | cut -d / -f 1)"
 rm -rf "$VENDOR_DIR/$EXTRACTED_ROOT"
 tar -xjf "$ARCHIVE" -C "$VENDOR_DIR"
+if [[ -e "$VENDOR_DIR/current" && ! -L "$VENDOR_DIR/current" ]]; then
+  rm -rf "$VENDOR_DIR/current"
+fi
 ln -sfn "$EXTRACTED_ROOT" "$VENDOR_DIR/current"
 
 cat > "$VENDOR_DIR/VERSION" <<VERSION
