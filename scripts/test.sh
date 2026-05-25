@@ -11,5 +11,11 @@ swiftc \
   "$ROOT_DIR/Sources/NativeBrowser/Core/URLNormalizer.swift" \
   "$ROOT_DIR/Tests/NativeBrowserTests/URLNormalizerTests.swift" \
   -o "$BUILD_DIR/URLNormalizerTests"
-
 "$BUILD_DIR/URLNormalizerTests"
+
+swiftc \
+  -swift-version 6 \
+  "$ROOT_DIR/Sources/NativeBrowser/Core/BrowserState.swift" \
+  "$ROOT_DIR/Tests/NativeBrowserTests/BrowserStateTests.swift" \
+  -o "$BUILD_DIR/BrowserStateTests"
+"$BUILD_DIR/BrowserStateTests"
