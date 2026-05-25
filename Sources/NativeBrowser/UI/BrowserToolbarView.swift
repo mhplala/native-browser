@@ -1,5 +1,6 @@
 import AppKit
 
+@MainActor
 final class BrowserToolbarView: NSView {
     var onNavigate: ((String) -> Void)?
     var onBack: (() -> Void)?
@@ -28,6 +29,11 @@ final class BrowserToolbarView: NSView {
         forwardButton.isEnabled = state.canGoForward
         addressField.stringValue = state.displayURL
         progressBar.isHidden = !state.isLoading
+        if state.isLoading {
+            progressBar.startAnimation(nil)
+        } else {
+            progressBar.stopAnimation(nil)
+        }
         reloadButton.image = NSImage(
             systemSymbolName: state.isLoading ? "xmark" : "arrow.clockwise",
             accessibilityDescription: state.isLoading ? "Stop" : "Reload"

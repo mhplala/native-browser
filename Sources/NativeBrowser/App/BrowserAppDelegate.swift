@@ -1,5 +1,6 @@
 import AppKit
 
+@MainActor
 final class BrowserAppDelegate: NSObject, NSApplicationDelegate {
     private var windowController: BrowserWindowController?
 

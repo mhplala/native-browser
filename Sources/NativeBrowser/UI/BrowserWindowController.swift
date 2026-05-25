@@ -1,5 +1,6 @@
 import AppKit
 
+@MainActor
 final class BrowserWindowController: NSWindowController {
     private let browserHost: BrowserHosting
     private let toolbarView = BrowserToolbarView()
@@ -20,6 +21,7 @@ final class BrowserWindowController: NSWindowController {
         window.titleVisibility = .hidden
         window.titlebarAppearsTransparent = true
         window.isMovableByWindowBackground = false
+        window.center()
 
         super.init(window: window)
         configureContent()
@@ -105,11 +107,9 @@ final class BrowserWindowController: NSWindowController {
         }
 
         browserHost.stateDidChange = { [weak self] state in
-            DispatchQueue.main.async {
-                self?.apply(state)
-            }
+            self?.apply(state)
         }
-        toolbarView.apply(.initial)
+        apply(browserHost.currentState)
     }
 
     private func apply(_ state: BrowserState) {

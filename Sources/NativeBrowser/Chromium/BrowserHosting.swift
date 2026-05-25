@@ -1,8 +1,10 @@
 import AppKit
 
+@MainActor
 protocol BrowserHosting: AnyObject {
     var view: NSView { get }
-    var stateDidChange: ((BrowserState) -> Void)? { get set }
+    var currentState: BrowserState { get }
+    var stateDidChange: (@MainActor (BrowserState) -> Void)? { get set }
 
     func load(_ input: String)
     func goBack()

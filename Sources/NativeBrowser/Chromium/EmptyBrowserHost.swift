@@ -1,8 +1,12 @@
 import AppKit
 
+@MainActor
 final class EmptyBrowserHost: BrowserHosting {
     let view: NSView
-    var stateDidChange: ((BrowserState) -> Void)?
+    var currentState: BrowserState {
+        state
+    }
+    var stateDidChange: (@MainActor (BrowserState) -> Void)?
 
     private let titleLabel = NSTextField(labelWithString: "Chromium will appear here after CEF is connected.")
     private var state = BrowserState.initial {
