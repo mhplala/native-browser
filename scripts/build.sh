@@ -70,6 +70,12 @@ if [[ "$WITH_CEF" == "1" ]]; then
     -Wl,-rpath,@executable_path/../../../ \
     -o "$HELPER_MACOS/NativeBrowser Helper"
 
+  install_name_tool \
+    -change \
+    "@executable_path/../Frameworks/Chromium Embedded Framework.framework/Chromium Embedded Framework" \
+    "@executable_path/../../../Chromium Embedded Framework.framework/Chromium Embedded Framework" \
+    "$HELPER_MACOS/NativeBrowser Helper"
+
   clang++ \
     -x objective-c++ \
     -std=c++20 \

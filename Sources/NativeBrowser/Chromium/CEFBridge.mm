@@ -1,5 +1,6 @@
 #import "CEFBridge.h"
 
+#include <algorithm>
 #include <memory>
 #include <string>
 
@@ -7,6 +8,7 @@
 
 #include "include/cef_app.h"
 #include "include/cef_browser.h"
+#include "include/cef_browser_process_handler.h"
 #include "include/cef_client.h"
 #include "include/cef_load_handler.h"
 #include "include/wrapper/cef_library_loader.h"
@@ -63,6 +65,16 @@ static void DispatchToMain(dispatch_block_t block) {
     }
 }
 
+static void ScheduleMessageLoopWork(int64_t delayMilliseconds) {
+    int64_t clampedDelay = std::max<int64_t>(delayMilliseconds, 0);
+    dispatch_time_t when = dispatch_time(DISPATCH_TIME_NOW, clampedDelay * NSEC_PER_MSEC);
+    dispatch_after(when, dispatch_get_main_queue(), ^{
+        if (NativeBrowserCEFStarted) {
+            CefDoMessageLoopWork();
+        }
+    });
+}
+
 static NSString *NativeBrowserFrameworksPath(void) {
     NSString *frameworksPath = [[NSBundle mainBundle] privateFrameworksPath];
     if (frameworksPath.length > 0) {
@@ -95,7 +107,23 @@ class NativeBrowserCEFApp final : public CefApp {
 public:
     NativeBrowserCEFApp() = default;
 
+    CefRefPtr<CefBrowserProcessHandler> GetBrowserProcessHandler() override { return browser_process_handler_; }
+
 private:
+    class BrowserProcessHandler final : public CefBrowserProcessHandler {
+    public:
+        BrowserProcessHandler() = default;
+
+        void OnScheduleMessagePumpWork(int64_t delay_ms) override {
+            ScheduleMessageLoopWork(delay_ms);
+        }
+
+    private:
+        IMPLEMENT_REFCOUNTING(BrowserProcessHandler);
+    };
+
+    CefRefPtr<BrowserProcessHandler> browser_process_handler_ = new BrowserProcessHandler();
+
     IMPLEMENT_REFCOUNTING(NativeBrowserCEFApp);
 };
 
@@ -320,6 +348,7 @@ private:
     CEFContainerView *_view;
     CefRefPtr<NativeBrowserClient> _client;
     CefRefPtr<CefBrowser> _browser;
+    NSString *_pendingURL;
     BOOL _closing;
 }
 
@@ -366,12 +395,25 @@ private:
 
     if (_closing && _browser) {
         _browser->GetHost()->CloseBrowser(true);
+        return;
+    }
+
+    if (_pendingURL.length > 0) {
+        NSString *url = [_pendingURL copy];
+        _pendingURL = nil;
+        [self loadURL:url];
     }
 }
 
 - (void)detachBrowser:(CefRefPtr<CefBrowser>)browser {
     if (_browser && _browser->IsSame(browser)) {
         _browser = nullptr;
+        _pendingURL = nil;
+
+        if (_client) {
+            _client->Detach();
+            _client = nullptr;
+        }
     }
 }
 
@@ -396,11 +438,13 @@ private:
 
 - (void)loadURL:(NSString *)url {
     if (!_browser) {
+        _pendingURL = [url copy];
         return;
     }
 
     CefRefPtr<CefFrame> frame = _browser->GetMainFrame();
     if (!frame) {
+        _pendingURL = [url copy];
         return;
     }
 
@@ -436,13 +480,8 @@ private:
 - (void)close {
     _closing = YES;
 
-    if (_client) {
-        _client->Detach();
-    }
-
     if (_browser) {
         _browser->GetHost()->CloseBrowser(true);
-        _browser = nullptr;
     }
 }
 
