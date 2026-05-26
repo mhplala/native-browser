@@ -6,6 +6,7 @@ final class BrowserWindowController: NSWindowController {
     private let toolbarView = BrowserToolbarView()
     private let toolbarBackground = NSVisualEffectView()
     private let browserContainer = NSView()
+    private let errorLabel = NSTextField(labelWithString: "")
 
     init(browserHost: BrowserHosting) {
         self.browserHost = browserHost
@@ -54,11 +55,17 @@ final class BrowserWindowController: NSWindowController {
         toolbarView.translatesAutoresizingMaskIntoConstraints = false
         browserContainer.translatesAutoresizingMaskIntoConstraints = false
         browserHost.view.translatesAutoresizingMaskIntoConstraints = false
+        errorLabel.font = NSFont.systemFont(ofSize: 14, weight: .medium)
+        errorLabel.textColor = .secondaryLabelColor
+        errorLabel.alignment = .center
+        errorLabel.isHidden = true
+        errorLabel.translatesAutoresizingMaskIntoConstraints = false
 
         rootView.addSubview(browserContainer)
         rootView.addSubview(toolbarBackground)
         toolbarBackground.addSubview(toolbarView)
         browserContainer.addSubview(browserHost.view)
+        browserContainer.addSubview(errorLabel)
 
         NSLayoutConstraint.activate([
             rootView.leadingAnchor.constraint(equalTo: contentView.leadingAnchor),
@@ -84,7 +91,12 @@ final class BrowserWindowController: NSWindowController {
             browserHost.view.leadingAnchor.constraint(equalTo: browserContainer.leadingAnchor),
             browserHost.view.trailingAnchor.constraint(equalTo: browserContainer.trailingAnchor),
             browserHost.view.topAnchor.constraint(equalTo: browserContainer.topAnchor),
-            browserHost.view.bottomAnchor.constraint(equalTo: browserContainer.bottomAnchor)
+            browserHost.view.bottomAnchor.constraint(equalTo: browserContainer.bottomAnchor),
+
+            errorLabel.centerXAnchor.constraint(equalTo: browserContainer.centerXAnchor),
+            errorLabel.centerYAnchor.constraint(equalTo: browserContainer.centerYAnchor),
+            errorLabel.leadingAnchor.constraint(greaterThanOrEqualTo: browserContainer.leadingAnchor, constant: 40),
+            errorLabel.trailingAnchor.constraint(lessThanOrEqualTo: browserContainer.trailingAnchor, constant: -40)
         ])
     }
 
@@ -115,5 +127,13 @@ final class BrowserWindowController: NSWindowController {
     private func apply(_ state: BrowserState) {
         window?.title = state.title.isEmpty ? "Native Browser" : state.title
         toolbarView.apply(state)
+
+        if let errorMessage = state.visibleErrorMessage {
+            errorLabel.stringValue = errorMessage
+            errorLabel.isHidden = false
+        } else {
+            errorLabel.stringValue = ""
+            errorLabel.isHidden = true
+        }
     }
 }

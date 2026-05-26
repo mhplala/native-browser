@@ -58,6 +58,34 @@ struct BrowserStateTests {
             exit(1)
         }
 
+        let blankError = BrowserState(
+            title: "Native Browser",
+            displayURL: "https://example.invalid",
+            isLoading: false,
+            canGoBack: false,
+            canGoForward: false,
+            errorMessage: "   ",
+            loadingProgress: nil
+        )
+        guard blankError.visibleErrorMessage == nil else {
+            fputs("FAIL: blank error should not be visible\n", stderr)
+            exit(1)
+        }
+
+        let readableError = BrowserState(
+            title: "Native Browser",
+            displayURL: "https://example.invalid",
+            isLoading: false,
+            canGoBack: false,
+            canGoForward: false,
+            errorMessage: "  Name not resolved  ",
+            loadingProgress: nil
+        )
+        guard readableError.visibleErrorMessage == "Name not resolved" else {
+            fputs("FAIL: readable error should be trimmed\n", stderr)
+            exit(1)
+        }
+
         print("BrowserStateTests passed")
     }
 }

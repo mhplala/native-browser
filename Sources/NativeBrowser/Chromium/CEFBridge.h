@@ -14,6 +14,7 @@ NS_ASSUME_NONNULL_BEGIN
 @end
 
 @interface CEFApplicationBridge : NSObject
++ (NSApplication *)sharedApplication;
 + (BOOL)isVendorPrepared;
 + (BOOL)start;
 + (NSString *)lastErrorMessage;

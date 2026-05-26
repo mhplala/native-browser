@@ -6,10 +6,12 @@
 
 #include <crt_externs.h>
 
+#include "include/cef_application_mac.h"
 #include "include/cef_app.h"
 #include "include/cef_browser.h"
 #include "include/cef_browser_process_handler.h"
 #include "include/cef_client.h"
+#include "include/cef_command_line.h"
 #include "include/cef_load_handler.h"
 #include "include/wrapper/cef_library_loader.h"
 
@@ -18,6 +20,7 @@
 @interface CEFBrowserBridge ()
 - (void)attachBrowser:(CefRefPtr<CefBrowser>)browser;
 - (void)detachBrowser:(CefRefPtr<CefBrowser>)browser;
+- (void)createBrowserIfReady;
 - (void)resizeBrowser;
 @end
 
@@ -26,15 +29,25 @@
 @end
 
 @implementation CEFContainerView
+- (void)viewDidMoveToWindow {
+    [super viewDidMoveToWindow];
+    [self.bridge createBrowserIfReady];
+}
+
 - (void)layout {
     [super layout];
+    // First layout often produces the first non-trivial bounds; try creating
+    // the browser now if we couldn't before. Also resize an existing one.
+    [self.bridge createBrowserIfReady];
     [self.bridge resizeBrowser];
 }
 @end
 
 static NSString *NativeBrowserCEFLastError = @"";
 static BOOL NativeBrowserCEFStarted = NO;
+static BOOL NativeBrowserCEFContextReady = NO;
 static NSUInteger NativeBrowserCEFOpenBrowserCount = 0;
+static NSHashTable<CEFBrowserBridge *> *NativeBrowserCEFDeferredBrowserBridges = nil;
 static std::unique_ptr<CefScopedLibraryLoader> NativeBrowserCEFLibraryLoader;
 
 static std::string StdStringFromNSString(NSString *string) {
@@ -63,6 +76,25 @@ static void DispatchToMain(dispatch_block_t block) {
         block();
     } else {
         dispatch_async(dispatch_get_main_queue(), block);
+    }
+}
+
+static NSHashTable<CEFBrowserBridge *> *DeferredBrowserBridges(void) {
+    if (NativeBrowserCEFDeferredBrowserBridges == nil) {
+        NativeBrowserCEFDeferredBrowserBridges = [NSHashTable weakObjectsHashTable];
+    }
+    return NativeBrowserCEFDeferredBrowserBridges;
+}
+
+static void NotifyCEFContextReady(void) {
+    NSLog(@"NativeBrowserCEF context initialized");
+    NativeBrowserCEFContextReady = YES;
+
+    NSArray<CEFBrowserBridge *> *bridges = [DeferredBrowserBridges().allObjects copy];
+    [DeferredBrowserBridges() removeAllObjects];
+
+    for (CEFBrowserBridge *bridge in bridges) {
+        [bridge createBrowserIfReady];
     }
 }
 
@@ -104,11 +136,42 @@ static BOOL EnsureDirectory(NSURL *url, NSString *errorPrefix) {
     return NO;
 }
 
+@interface NativeBrowserApplication : NSApplication <CefAppProtocol> {
+@private
+    BOOL handlingSendEvent_;
+}
+@end
+
+@implementation NativeBrowserApplication
+- (BOOL)isHandlingSendEvent {
+    return handlingSendEvent_;
+}
+
+- (void)setHandlingSendEvent:(BOOL)handlingSendEvent {
+    handlingSendEvent_ = handlingSendEvent;
+}
+
+- (void)sendEvent:(NSEvent *)event {
+    CefScopedSendingEvent sendingEventScoper;
+    [super sendEvent:event];
+}
+@end
+
 class NativeBrowserCEFApp final : public CefApp {
 public:
     NativeBrowserCEFApp() = default;
 
     CefRefPtr<CefBrowserProcessHandler> GetBrowserProcessHandler() override { return browser_process_handler_; }
+
+    void OnBeforeCommandLineProcessing(
+        const CefString& process_type,
+        CefRefPtr<CefCommandLine> command_line) override {
+        // Chrome runtime CHECKs that subprocesses carry --lang. Inject it
+        // for every process type if not already present.
+        if (!command_line->HasSwitch("lang")) {
+            command_line->AppendSwitchWithValue("lang", "en-US");
+        }
+    }
 
 private:
     class BrowserProcessHandler final : public CefBrowserProcessHandler {
@@ -117,6 +180,12 @@ private:
 
         void OnScheduleMessagePumpWork(int64_t delay_ms) override {
             ScheduleMessageLoopWork(delay_ms);
+        }
+
+        void OnContextInitialized() override {
+            DispatchToMain(^{
+                NotifyCEFContextReady();
+            });
         }
 
     private:
@@ -142,6 +211,7 @@ public:
     CefRefPtr<CefDisplayHandler> GetDisplayHandler() override { return this; }
 
     void OnAfterCreated(CefRefPtr<CefBrowser> browser) override {
+        NSLog(@"NativeBrowserCEF OnAfterCreated");
         CefRefPtr<CefBrowser> browserCopy = browser;
         DispatchToBridge(^(CEFBrowserBridge *bridge) {
             [bridge attachBrowser:browserCopy];
@@ -240,6 +310,11 @@ private:
 
 @implementation CEFApplicationBridge
 
++ (NSApplication *)sharedApplication {
+    [NativeBrowserApplication sharedApplication];
+    return NSApp;
+}
+
 + (BOOL)isVendorPrepared {
     NSString *frameworkPath = [NativeBrowserFrameworksPath()
         stringByAppendingPathComponent:@"Chromium Embedded Framework.framework"];
@@ -308,14 +383,17 @@ private:
     CefSettings settings;
     settings.no_sandbox = true;
     settings.external_message_pump = true;
+    settings.log_severity = LOGSEVERITY_WARNING;
     SetCEFString(&settings.browser_subprocess_path, NativeBrowserHelperExecutablePath());
     SetCEFString(&settings.cache_path, cacheURL.path);
     SetCEFString(&settings.log_file, [logsURL.path stringByAppendingPathComponent:@"cef.log"]);
+    SetCEFString(&settings.locale, @"en-US");
 
     int argc = *_NSGetArgc();
     char **argv = *_NSGetArgv();
     CefMainArgs mainArgs(argc, argv);
     NativeBrowserCEFAppInstance = new NativeBrowserCEFApp();
+    NativeBrowserCEFContextReady = NO;
 
     if (!CefInitialize(mainArgs, settings, NativeBrowserCEFAppInstance, nullptr)) {
         NativeBrowserCEFAppInstance = nullptr;
@@ -360,6 +438,8 @@ private:
     }
 
     NativeBrowserCEFStarted = NO;
+    NativeBrowserCEFContextReady = NO;
+    [DeferredBrowserBridges() removeAllObjects];
     CefShutdown();
     NativeBrowserCEFAppInstance = nullptr;
     NativeBrowserCEFLibraryLoader.reset();
@@ -372,6 +452,7 @@ private:
     CefRefPtr<NativeBrowserClient> _client;
     CefRefPtr<CefBrowser> _browser;
     NSString *_pendingURL;
+    BOOL _creating;
     BOOL _closing;
 }
 
@@ -386,8 +467,9 @@ private:
     _view.wantsLayer = YES;
     _view.autoresizesSubviews = YES;
     _client = new NativeBrowserClient(self);
+    _pendingURL = [initialURL copy];
 
-    [self createBrowserWithURL:initialURL];
+    [self createBrowserIfReady];
     return self;
 }
 
@@ -405,14 +487,51 @@ private:
     int width = MAX(1, static_cast<int>(NSWidth(bounds)));
     int height = MAX(1, static_cast<int>(NSHeight(bounds)));
     windowInfo.SetAsChild((__bridge CefWindowHandle)_view, CefRect(0, 0, width, height));
+    windowInfo.runtime_style = CEF_RUNTIME_STYLE_ALLOY;
 
     CefBrowserSettings browserSettings;
     CefString cefURL;
     cefURL.FromString(StdStringFromNSString(url));
-    CefBrowserHost::CreateBrowser(windowInfo, _client, cefURL, browserSettings, nullptr, nullptr);
+    NSLog(@"NativeBrowserCEF CreateBrowser requested for %@", url);
+    if (!CefBrowserHost::CreateBrowser(windowInfo, _client, cefURL, browserSettings, nullptr, nullptr)) {
+        NSLog(@"NativeBrowserCEF CreateBrowser returned false");
+        _creating = NO;
+        id<CEFBrowserBridgeDelegate> delegate = self.delegate;
+        [delegate browserBridgeDidFailWithMessage:@"Chromium browser creation failed." failingURL:url];
+    }
+}
+
+- (void)createBrowserIfReady {
+    if (_browser || _creating || _closing || _view.window == nil || _pendingURL.length == 0) {
+        return;
+    }
+
+    if (!NativeBrowserCEFContextReady) {
+        NSLog(@"NativeBrowserCEF deferring browser until context is ready");
+        [DeferredBrowserBridges() addObject:self];
+        return;
+    }
+
+    // Wait until the view has a real, laid-out size. Creating with a 1x1
+    // viewport leaves Chromium unable to fully bootstrap the renderer.
+    NSRect bounds = _view.bounds;
+    if (NSWidth(bounds) < 32 || NSHeight(bounds) < 32) {
+        NSLog(@"NativeBrowserCEF deferring browser until view laid out (bounds=%.0fx%.0f)",
+              NSWidth(bounds), NSHeight(bounds));
+        [DeferredBrowserBridges() addObject:self];
+        // Force a layout pass so we get called back via -layout soon.
+        [_view setNeedsLayout:YES];
+        return;
+    }
+
+    NSString *url = [_pendingURL copy];
+    _pendingURL = nil;
+    _creating = YES;
+    [self createBrowserWithURL:url];
 }
 
 - (void)attachBrowser:(CefRefPtr<CefBrowser>)browser {
+    _creating = NO;
     if (!_browser || !_browser->IsSame(browser)) {
         NativeBrowserCEFOpenBrowserCount += 1;
     }
@@ -435,6 +554,7 @@ private:
     if (_browser && _browser->IsSame(browser)) {
         _browser = nullptr;
         _pendingURL = nil;
+        _creating = NO;
         if (NativeBrowserCEFOpenBrowserCount > 0) {
             NativeBrowserCEFOpenBrowserCount -= 1;
         }
@@ -468,6 +588,7 @@ private:
 - (void)loadURL:(NSString *)url {
     if (!_browser) {
         _pendingURL = [url copy];
+        [self createBrowserIfReady];
         return;
     }
 

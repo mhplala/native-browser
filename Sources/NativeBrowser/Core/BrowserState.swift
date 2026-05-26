@@ -18,6 +18,14 @@ struct BrowserState: Equatable {
         }
     }
 
+    var visibleErrorMessage: String? {
+        guard let message = errorMessage?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !message.isEmpty else {
+            return nil
+        }
+        return message
+    }
+
     init(
         title: String,
         displayURL: String,
