@@ -84,6 +84,42 @@ if [[ "$WITH_CEF" == "1" ]]; then
     --timestamp=none \
     "$HELPER_APP"
 
+  # CEF 148 on macOS requires four helper variants — Renderer, GPU, Plugin,
+  # Alerts — distinguished by bundle name suffix. Without (Renderer), the
+  # browser process fails to spawn the renderer subprocess with
+  # TS_LAUNCH_FAILED / launch_result=1003 and pages load as ERR_ABORTED.
+  # The helper executable is identical across variants; we just clone the
+  # bundle with a different name + identifier per cefclient's layout.
+  for VARIANT_SPEC in \
+      "Renderer:renderer" \
+      "GPU:gpu" \
+      "Plugin:plugin" \
+      "Alerts:alerts"; do
+    VARIANT_NAME="${VARIANT_SPEC%%:*}"
+    VARIANT_ID_SUFFIX="${VARIANT_SPEC##*:}"
+    VARIANT_APP="$FRAMEWORKS_DIR/NativeBrowser Helper (${VARIANT_NAME}).app"
+    VARIANT_CONTENTS="$VARIANT_APP/Contents"
+    VARIANT_MACOS="$VARIANT_CONTENTS/MacOS"
+    VARIANT_EXEC="NativeBrowser Helper (${VARIANT_NAME})"
+    mkdir -p "$VARIANT_MACOS"
+    # Clone the helper binary under the variant-specific name. Hardlinking
+    # would also work, but a copy is simpler to sign independently.
+    cp "$HELPER_MACOS/NativeBrowser Helper" "$VARIANT_MACOS/$VARIANT_EXEC"
+    # Variant Info.plist: same template as the main helper, with adjusted
+    # CFBundleIdentifier / CFBundleExecutable / CFBundleName so CEF's
+    # subprocess-path resolution picks the right bundle for each process
+    # type.
+    sed \
+      -e "s|<string>NativeBrowser Helper</string>|<string>${VARIANT_EXEC}</string>|g" \
+      -e "s|dev.steve.nativebrowser.helper|dev.steve.nativebrowser.helper.${VARIANT_ID_SUFFIX}|g" \
+      "$ROOT_DIR/Resources/HelperInfo.plist" > "$VARIANT_CONTENTS/Info.plist"
+    printf "APPL????" > "$VARIANT_CONTENTS/PkgInfo"
+    codesign --force --sign - \
+      --entitlements "$ROOT_DIR/Resources/Helper.entitlements" \
+      --timestamp=none \
+      "$VARIANT_APP"
+  done
+
   clang++ \
     -x objective-c++ \
     -std=c++20 \
@@ -112,6 +148,7 @@ if [[ "$WITH_CEF" == "1" ]]; then
     "$ROOT_DIR/Sources/NativeBrowser/Core/"*.swift \
     "$ROOT_DIR/Sources/NativeBrowser/Chromium/BrowserHosting.swift" \
     "$ROOT_DIR/Sources/NativeBrowser/Chromium/EmptyBrowserHost.swift" \
+    "$ROOT_DIR/Sources/NativeBrowser/Chromium/OSRRenderingView.swift" \
     "$CHROMIUM_HOST" \
     "$ROOT_DIR/Sources/NativeBrowser/UI/"*.swift \
     "$ROOT_DIR/Sources/NativeBrowser/App/"*.swift \

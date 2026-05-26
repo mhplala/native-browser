@@ -34,6 +34,18 @@ NS_ASSUME_NONNULL_BEGIN
 - (void)reload;
 - (void)stopLoading;
 - (void)close;
+
+/// Called by the OSRRenderingView when it is parented to a window. Used by
+/// the bridge to spawn the browser once the view is in the hierarchy.
+- (void)containerViewDidMoveToWindow;
+
+/// Backing-scale change notification (multi-display moves, etc.) — bridge
+/// asks CEF to re-emit GetScreenInfo and re-paint.
+- (void)didChangeBackingScale;
+
+/// Invoked from CefRenderHandler::OnPaint on the main thread. The bridge
+/// hands the payload off to the OSRRenderingView for blitting.
+- (void)deliverPaintBuffer:(NSData *)payload width:(int)width height:(int)height;
 @end
 
 NS_ASSUME_NONNULL_END

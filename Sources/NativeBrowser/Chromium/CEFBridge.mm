@@ -13,8 +13,10 @@
 #include "include/cef_client.h"
 #include "include/cef_command_line.h"
 #include "include/cef_load_handler.h"
+#include "include/cef_render_handler.h"
 #include "include/cef_request_context.h"
 #include "include/cef_request_handler.h"
+#include "include/internal/cef_types_wrappers.h"
 #include "include/wrapper/cef_library_loader.h"
 
 @class CEFBrowserBridge;
@@ -24,25 +26,6 @@
 - (void)detachBrowser:(CefRefPtr<CefBrowser>)browser;
 - (void)createBrowserIfReady;
 - (void)resizeBrowser;
-@end
-
-@interface CEFContainerView : NSView
-@property (nonatomic, weak) CEFBrowserBridge *bridge;
-@end
-
-@implementation CEFContainerView
-- (void)viewDidMoveToWindow {
-    [super viewDidMoveToWindow];
-    [self.bridge createBrowserIfReady];
-}
-
-- (void)layout {
-    [super layout];
-    // First layout often produces the first non-trivial bounds; try creating
-    // the browser now if we couldn't before. Also resize an existing one.
-    [self.bridge createBrowserIfReady];
-    [self.bridge resizeBrowser];
-}
 @end
 
 static NSString *NativeBrowserCEFLastError = @"";
@@ -173,6 +156,21 @@ public:
         if (!command_line->HasSwitch("lang")) {
             command_line->AppendSwitchWithValue("lang", "en-US");
         }
+
+        // OSR-mode switches. Only meaningful on the main (browser) process,
+        // but propagated to children by Chromium automatically.
+        // Match cefclient's client_app_browser.cc:52-61: without
+        // --disable-gpu + --disable-gpu-compositing, the renderer subprocess
+        // is never spawned because there is no compositor target to bind to.
+        // Shared-texture mode would be the alternative; we don't use it.
+        if (process_type.empty()) {
+            if (!command_line->HasSwitch("disable-gpu")) {
+                command_line->AppendSwitch("disable-gpu");
+            }
+            if (!command_line->HasSwitch("disable-gpu-compositing")) {
+                command_line->AppendSwitch("disable-gpu-compositing");
+            }
+        }
     }
 
 private:
@@ -205,7 +203,8 @@ class NativeBrowserClient final : public CefClient,
                                   public CefLifeSpanHandler,
                                   public CefLoadHandler,
                                   public CefDisplayHandler,
-                                  public CefRequestHandler {
+                                  public CefRequestHandler,
+                                  public CefRenderHandler {
 public:
     explicit NativeBrowserClient(CEFBrowserBridge *bridge) : bridge_(bridge) {}
 
@@ -213,6 +212,132 @@ public:
     CefRefPtr<CefRequestHandler> GetRequestHandler() override { return this; }
     CefRefPtr<CefLoadHandler> GetLoadHandler() override { return this; }
     CefRefPtr<CefDisplayHandler> GetDisplayHandler() override { return this; }
+    CefRefPtr<CefRenderHandler> GetRenderHandler() override { return this; }
+
+    // CefRenderHandler overrides — full OSR pipeline.
+    bool GetRootScreenRect(CefRefPtr<CefBrowser> browser, CefRect& rect) override {
+        __block CefRect result = CefRect(0, 0, 1920, 1080);
+        __weak CEFBrowserBridge *weakBridge = bridge_;
+        dispatch_block_t fetch = ^{
+            CEFBrowserBridge *bridge = weakBridge;
+            NSScreen *screen = bridge.view.window.screen ?: [NSScreen mainScreen];
+            NSRect frame = screen.frame;
+            result = CefRect(static_cast<int>(frame.origin.x),
+                             static_cast<int>(frame.origin.y),
+                             static_cast<int>(frame.size.width),
+                             static_cast<int>(frame.size.height));
+        };
+        if ([NSThread isMainThread]) { fetch(); }
+        else { dispatch_sync(dispatch_get_main_queue(), fetch); }
+        rect = result;
+        return true;
+    }
+
+    void GetViewRect(CefRefPtr<CefBrowser> browser, CefRect& rect) override {
+        __block CefRect result = CefRect(0, 0, 1180, 694);
+        __weak CEFBrowserBridge *weakBridge = bridge_;
+        dispatch_block_t fetch = ^{
+            CEFBrowserBridge *bridge = weakBridge;
+            if (!bridge) { return; }
+            NSView *view = bridge.view;
+            NSRect bounds = view.bounds;
+            result = CefRect(0, 0,
+                             MAX(1, static_cast<int>(NSWidth(bounds))),
+                             MAX(1, static_cast<int>(NSHeight(bounds))));
+        };
+        if ([NSThread isMainThread]) { fetch(); }
+        else { dispatch_sync(dispatch_get_main_queue(), fetch); }
+        rect = result;
+    }
+
+    bool GetScreenPoint(CefRefPtr<CefBrowser> browser,
+                        int viewX,
+                        int viewY,
+                        int& screenX,
+                        int& screenY) override {
+        __block int outX = viewX, outY = viewY;
+        __weak CEFBrowserBridge *weakBridge = bridge_;
+        dispatch_block_t fetch = ^{
+            CEFBrowserBridge *bridge = weakBridge;
+            if (!bridge) { return; }
+            NSView *view = bridge.view;
+            NSWindow *window = view.window;
+            if (!window) { return; }
+            // CEF passes view-local point in DIP, top-left origin.
+            // Convert: view-local → window → screen.
+            NSPoint viewPt = NSMakePoint(viewX, view.bounds.size.height - viewY);
+            NSPoint windowPt = [view convertPoint:viewPt toView:nil];
+            NSRect windowRect = NSMakeRect(windowPt.x, windowPt.y, 0, 0);
+            NSRect screenRect = [window convertRectToScreen:windowRect];
+            // Flip Y back: macOS screen origin is bottom-left, CEF wants top-left.
+            NSScreen *screen = window.screen ?: [NSScreen mainScreen];
+            outX = static_cast<int>(screenRect.origin.x);
+            outY = static_cast<int>(NSMaxY(screen.frame) - screenRect.origin.y);
+        };
+        if ([NSThread isMainThread]) { fetch(); }
+        else { dispatch_sync(dispatch_get_main_queue(), fetch); }
+        screenX = outX;
+        screenY = outY;
+        return true;
+    }
+
+    bool GetScreenInfo(CefRefPtr<CefBrowser> browser, CefScreenInfo& info) override {
+        __block CGFloat scale = 1.0;
+        __block CefRect bounds = CefRect(0, 0, 1920, 1080);
+        __weak CEFBrowserBridge *weakBridge = bridge_;
+        dispatch_block_t fetch = ^{
+            CEFBrowserBridge *bridge = weakBridge;
+            NSScreen *screen = nil;
+            if (bridge) {
+                NSView *view = bridge.view;
+                screen = view.window.screen;
+                scale = view.window.backingScaleFactor;
+            }
+            if (!screen) { screen = [NSScreen mainScreen]; }
+            if (scale <= 0) { scale = screen.backingScaleFactor; }
+            NSRect frame = screen.frame;
+            bounds = CefRect(static_cast<int>(frame.origin.x),
+                             static_cast<int>(frame.origin.y),
+                             static_cast<int>(frame.size.width),
+                             static_cast<int>(frame.size.height));
+        };
+        if ([NSThread isMainThread]) { fetch(); }
+        else { dispatch_sync(dispatch_get_main_queue(), fetch); }
+        info.device_scale_factor = static_cast<float>(scale);
+        info.depth = 24;
+        info.depth_per_component = 8;
+        info.is_monochrome = 0;
+        info.rect = bounds;
+        info.available_rect = bounds;
+        return true;
+    }
+
+    void OnPopupShow(CefRefPtr<CefBrowser> browser, bool show) override {
+        // No-op for MVP; DOM popups (<select> dropdowns etc.) deferred.
+    }
+
+    void OnPopupSize(CefRefPtr<CefBrowser> browser, const CefRect& rect) override {
+        // No-op for MVP.
+    }
+
+    void OnPaint(CefRefPtr<CefBrowser> browser,
+                 PaintElementType type,
+                 const RectList& dirtyRects,
+                 const void* buffer,
+                 int width,
+                 int height) override {
+        if (type != PET_VIEW) {
+            return;  // PET_POPUP deferred
+        }
+        // Chromium owns `buffer` only for the duration of this call. Copy
+        // synchronously, then dispatch the copy to Swift.
+        NSUInteger bytes = (NSUInteger)width * (NSUInteger)height * 4;
+        NSData *payload = [NSData dataWithBytes:buffer length:bytes];
+        int w = width, h = height;
+        DispatchToBridge(^(CEFBrowserBridge *bridge) {
+            [bridge deliverPaintBuffer:payload width:w height:h];
+        });
+    }
 
     void OnAfterCreated(CefRefPtr<CefBrowser> browser) override {
         NSLog(@"NativeBrowserCEF OnAfterCreated");
@@ -390,6 +515,11 @@ private:
     // CEF and AppKit pumping. External pumping appears to leave the renderer
     // launcher task indefinitely deferred on macOS in CEF 148.
     settings.external_message_pump = false;
+    // OSR mode: Chromium will paint into a host-provided buffer rather than
+    // composing into an NSView, which is the only viable path on macOS for a
+    // Swift/AppKit host (cross-process NSView embedding is forbidden — see
+    // docs/superpowers/specs/2026-05-26-cef-osr-migration-design.md).
+    settings.windowless_rendering_enabled = true;
     settings.log_severity = LOGSEVERITY_WARNING;
     // Leave browser_subprocess_path empty so CEF uses its built-in default
     // ("Contents/Frameworks/<App> Helper.app/Contents/MacOS/<App> Helper").
@@ -450,7 +580,9 @@ private:
 @end
 
 @implementation CEFBrowserBridge {
-    CEFContainerView *_view;
+    // Runtime class is OSRRenderingView (Swift). Declared as NSView so this
+    // translation unit doesn't need to import the generated Swift header.
+    NSView *_view;
     CefRefPtr<NativeBrowserClient> _client;
     CefRefPtr<CefBrowser> _browser;
     NSString *_pendingURL;
@@ -464,9 +596,11 @@ private:
         return nil;
     }
 
-    _view = [[CEFContainerView alloc] initWithFrame:NSRectFromCGRect(CGRectMake(0, 0, 1, 1))];
-    _view.bridge = self;
-    _view.wantsLayer = YES;
+    Class osrViewClass = NSClassFromString(@"NativeBrowser.OSRRenderingView");
+    NSAssert(osrViewClass != Nil, @"OSRRenderingView Swift class not found");
+    _view = [[osrViewClass alloc] initWithFrame:NSMakeRect(0, 0, 1180, 694)];
+    [_view setValue:self forKey:@"bridge"];
+    _view.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
     _view.autoresizesSubviews = YES;
     _client = new NativeBrowserClient(self);
     _pendingURL = [initialURL copy];
@@ -485,11 +619,12 @@ private:
 
 - (void)createBrowserWithURL:(NSString *)url {
     CefWindowInfo windowInfo;
-    NSRect bounds = _view.bounds;
-    int width = MAX(1, static_cast<int>(NSWidth(bounds)));
-    int height = MAX(1, static_cast<int>(NSHeight(bounds)));
-    windowInfo.SetAsChild((__bridge CefWindowHandle)_view, CefRect(0, 0, width, height));
-    windowInfo.runtime_style = CEF_RUNTIME_STYLE_ALLOY;
+    // OSR: CEF paints into a buffer we receive via OnPaint. Pass our host
+    // NSView as parent_view — cefclient's browser_window_osr_mac.mm:1462
+    // does this even in OSR mode (the view is the focus / screen-positioning
+    // anchor for Chromium). Passing nullptr causes the renderer subprocess
+    // never to spawn. SetAsWindowless implicitly sets runtime_style to Alloy.
+    windowInfo.SetAsWindowless((__bridge CefWindowHandle)_view);
 
     CefBrowserSettings browserSettings;
     CefString cefURL;
@@ -519,17 +654,9 @@ private:
         return;
     }
 
-    // Wait until the view has a real, laid-out size. Creating with a 1x1
-    // viewport leaves Chromium unable to fully bootstrap the renderer.
-    NSRect bounds = _view.bounds;
-    if (NSWidth(bounds) < 32 || NSHeight(bounds) < 32) {
-        NSLog(@"NativeBrowserCEF deferring browser until view laid out (bounds=%.0fx%.0f)",
-              NSWidth(bounds), NSHeight(bounds));
-        [DeferredBrowserBridges() addObject:self];
-        // Force a layout pass so we get called back via -layout soon.
-        [_view setNeedsLayout:YES];
-        return;
-    }
+    // OSR doesn't need a sized parent view at creation; CefRenderHandler
+    // reports the viewport via GetViewRect on demand. We still need the view
+    // to be inside a window so the eventual paint has something to draw on.
 
     NSString *url = [_pendingURL copy];
     _pendingURL = nil;
@@ -545,6 +672,15 @@ private:
     _browser = browser;
     [self resizeBrowser];
 
+    // OSR: resizeBrowser short-circuits because GetWindowHandle() is null
+    // (CEF does not allocate a window-system view in windowless mode).
+    // Drive the first frame explicitly.
+    if (_browser) {
+        _browser->GetHost()->WasResized();
+        _browser->GetHost()->WasHidden(false);
+        _browser->GetHost()->SetFocus(true);
+    }
+
     if (_closing && _browser) {
         _browser->GetHost()->CloseBrowser(true);
         return;
@@ -555,6 +691,40 @@ private:
         _pendingURL = nil;
         [self loadURL:url];
     }
+}
+
+- (void)containerViewDidMoveToWindow {
+    [self createBrowserIfReady];
+}
+
+- (void)didChangeBackingScale {
+    if (!_browser) { return; }
+    _browser->GetHost()->NotifyScreenInfoChanged();
+    _browser->GetHost()->WasResized();
+}
+
+- (void)deliverPaintBuffer:(NSData *)payload width:(int)width height:(int)height {
+    if (payload.length == 0 || width <= 0 || height <= 0) {
+        return;
+    }
+    NSView *viewLocal = _view;
+    int wOuter = width, hOuter = height;
+    dispatch_block_t apply = ^{
+        SEL sel = NSSelectorFromString(@"updatePaint:width:height:");
+        if (![viewLocal respondsToSelector:sel]) { return; }
+        NSMethodSignature *sig = [viewLocal methodSignatureForSelector:sel];
+        NSInvocation *inv = [NSInvocation invocationWithMethodSignature:sig];
+        inv.target = viewLocal;
+        inv.selector = sel;
+        NSData *p = payload;  // bridged retained capture
+        NSInteger w = wOuter, h = hOuter;  // mutable locals so &w/&h are not const
+        [inv setArgument:&p atIndex:2];
+        [inv setArgument:&w atIndex:3];
+        [inv setArgument:&h atIndex:4];
+        [inv invoke];
+    };
+    if ([NSThread isMainThread]) { apply(); }
+    else { dispatch_async(dispatch_get_main_queue(), apply); }
 }
 
 - (void)detachBrowser:(CefRefPtr<CefBrowser>)browser {
