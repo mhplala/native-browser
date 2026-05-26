@@ -43,7 +43,14 @@ final class BrowserWindowController: NSWindowController {
             return
         }
 
+        // Chromium's macOS compositor attaches via CoreAnimation layers. The
+        // browser's parent view chain must be layer-backed up to the window's
+        // contentView, otherwise the renderer side cannot bind a surface and
+        // Chromium silently falls back to an in-process / no-renderer path.
+        contentView.wantsLayer = true
+
         let rootView = NSView()
+        rootView.wantsLayer = true
         rootView.translatesAutoresizingMaskIntoConstraints = false
         contentView.addSubview(rootView)
 
@@ -53,6 +60,7 @@ final class BrowserWindowController: NSWindowController {
         toolbarBackground.translatesAutoresizingMaskIntoConstraints = false
 
         toolbarView.translatesAutoresizingMaskIntoConstraints = false
+        browserContainer.wantsLayer = true
         browserContainer.translatesAutoresizingMaskIntoConstraints = false
         browserHost.view.translatesAutoresizingMaskIntoConstraints = false
         errorLabel.font = NSFont.systemFont(ofSize: 14, weight: .medium)

@@ -13,6 +13,8 @@
 #include "include/cef_client.h"
 #include "include/cef_command_line.h"
 #include "include/cef_load_handler.h"
+#include "include/cef_request_context.h"
+#include "include/cef_request_handler.h"
 #include "include/wrapper/cef_library_loader.h"
 
 @class CEFBrowserBridge;
@@ -202,11 +204,13 @@ static CefRefPtr<NativeBrowserCEFApp> NativeBrowserCEFAppInstance;
 class NativeBrowserClient final : public CefClient,
                                   public CefLifeSpanHandler,
                                   public CefLoadHandler,
-                                  public CefDisplayHandler {
+                                  public CefDisplayHandler,
+                                  public CefRequestHandler {
 public:
     explicit NativeBrowserClient(CEFBrowserBridge *bridge) : bridge_(bridge) {}
 
     CefRefPtr<CefLifeSpanHandler> GetLifeSpanHandler() override { return this; }
+    CefRefPtr<CefRequestHandler> GetRequestHandler() override { return this; }
     CefRefPtr<CefLoadHandler> GetLoadHandler() override { return this; }
     CefRefPtr<CefDisplayHandler> GetDisplayHandler() override { return this; }
 
@@ -387,7 +391,9 @@ private:
     // launcher task indefinitely deferred on macOS in CEF 148.
     settings.external_message_pump = false;
     settings.log_severity = LOGSEVERITY_WARNING;
-    SetCEFString(&settings.browser_subprocess_path, NativeBrowserHelperExecutablePath());
+    // Leave browser_subprocess_path empty so CEF uses its built-in default
+    // ("Contents/Frameworks/<App> Helper.app/Contents/MacOS/<App> Helper").
+    // Explicit paths break the renderer-type fallback in CEF 148.
     SetCEFString(&settings.cache_path, cacheURL.path);
     SetCEFString(&settings.log_file, [logsURL.path stringByAppendingPathComponent:@"cef.log"]);
     SetCEFString(&settings.locale, @"en-US");
@@ -489,7 +495,12 @@ private:
     CefString cefURL;
     cefURL.FromString(StdStringFromNSString(url));
     NSLog(@"NativeBrowserCEF CreateBrowser requested for %@", url);
-    if (!CefBrowserHost::CreateBrowser(windowInfo, _client, cefURL, browserSettings, nullptr, nullptr)) {
+    // Pass an explicit request context (cefclient uses the root window's
+    // context; we use the process-global one). Combined with the bridge
+    // now exposing GetRequestHandler, this gives the content layer the
+    // network/policy plumbing it needs to spawn the renderer subprocess.
+    CefRefPtr<CefRequestContext> requestContext = CefRequestContext::GetGlobalContext();
+    if (!CefBrowserHost::CreateBrowser(windowInfo, _client, cefURL, browserSettings, nullptr, requestContext)) {
         NSLog(@"NativeBrowserCEF CreateBrowser returned false");
         _creating = NO;
         id<CEFBrowserBridgeDelegate> delegate = self.delegate;
