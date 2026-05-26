@@ -34,6 +34,7 @@
 
 static NSString *NativeBrowserCEFLastError = @"";
 static BOOL NativeBrowserCEFStarted = NO;
+static NSUInteger NativeBrowserCEFOpenBrowserCount = 0;
 static std::unique_ptr<CefScopedLibraryLoader> NativeBrowserCEFLibraryLoader;
 
 static std::string StdStringFromNSString(NSString *string) {
@@ -338,6 +339,21 @@ private:
     }
 }
 
++ (void)drainMessageLoopBeforeShutdown {
+    if (!NativeBrowserCEFStarted) {
+        return;
+    }
+
+    NSDate *deadline = [NSDate dateWithTimeIntervalSinceNow:1.0];
+    while (NativeBrowserCEFOpenBrowserCount > 0 && [deadline timeIntervalSinceNow] > 0) {
+        @autoreleasepool {
+            CefDoMessageLoopWork();
+            [[NSRunLoop currentRunLoop] runMode:NSDefaultRunLoopMode
+                                     beforeDate:[NSDate dateWithTimeIntervalSinceNow:0.01]];
+        }
+    }
+}
+
 + (void)shutdown {
     if (!NativeBrowserCEFStarted) {
         return;
@@ -397,6 +413,9 @@ private:
 }
 
 - (void)attachBrowser:(CefRefPtr<CefBrowser>)browser {
+    if (!_browser || !_browser->IsSame(browser)) {
+        NativeBrowserCEFOpenBrowserCount += 1;
+    }
     _browser = browser;
     [self resizeBrowser];
 
@@ -416,6 +435,9 @@ private:
     if (_browser && _browser->IsSame(browser)) {
         _browser = nullptr;
         _pendingURL = nil;
+        if (NativeBrowserCEFOpenBrowserCount > 0) {
+            NativeBrowserCEFOpenBrowserCount -= 1;
+        }
 
         if (_client) {
             _client->Detach();

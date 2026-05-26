@@ -37,6 +37,7 @@ final class BrowserAppDelegate: NSObject, NSApplicationDelegate {
         windowController?.close()
 
         #if CEF_ENABLED
+        CEFApplicationBridge.drainMessageLoopBeforeShutdown()
         CEFApplicationBridge.shutdown()
         #endif
     }

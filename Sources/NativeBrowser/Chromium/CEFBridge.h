@@ -18,6 +18,7 @@ NS_ASSUME_NONNULL_BEGIN
 + (BOOL)start;
 + (NSString *)lastErrorMessage;
 + (void)doMessageLoopWork;
++ (void)drainMessageLoopBeforeShutdown;
 + (void)shutdown;
 @end
 
