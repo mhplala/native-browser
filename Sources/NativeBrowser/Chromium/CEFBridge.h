@@ -53,6 +53,18 @@ NS_ASSUME_NONNULL_BEGIN
 /// Invoked from CefRenderHandler::OnPaint on the main thread. The bridge
 /// hands the payload off to the OSRRenderingView for blitting.
 - (void)deliverPaintBuffer:(NSData *)payload width:(int)width height:(int)height;
+
+/// Mouse input forwarding. Coordinates are view-local in DIP. The
+/// OSRRenderingView is flipped (top-left origin), matching CEF.
+/// `button` values: 0 = left, 1 = middle, 2 = right
+/// (`cef_mouse_button_type_t`).
+- (void)sendMouseMoveTo:(CGPoint)point modifiers:(uint32_t)modifiers leaving:(BOOL)leaving;
+- (void)sendMouseClickAt:(CGPoint)point
+                  button:(int)button
+                  isDown:(BOOL)isDown
+              clickCount:(int)clickCount
+               modifiers:(uint32_t)modifiers;
+- (void)sendMouseWheelAt:(CGPoint)point deltaX:(int)deltaX deltaY:(int)deltaY;
 @end
 
 NS_ASSUME_NONNULL_END

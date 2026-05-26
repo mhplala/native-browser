@@ -738,6 +738,40 @@ private:
     }
 }
 
+- (void)sendMouseMoveTo:(CGPoint)point modifiers:(uint32_t)modifiers leaving:(BOOL)leaving {
+    if (!_browser) { return; }
+    CefMouseEvent ev;
+    ev.x = static_cast<int>(point.x);
+    ev.y = static_cast<int>(point.y);
+    ev.modifiers = modifiers;
+    _browser->GetHost()->SendMouseMoveEvent(ev, leaving ? true : false);
+}
+
+- (void)sendMouseClickAt:(CGPoint)point
+                  button:(int)button
+                  isDown:(BOOL)isDown
+              clickCount:(int)clickCount
+               modifiers:(uint32_t)modifiers {
+    if (!_browser) { return; }
+    CefMouseEvent ev;
+    ev.x = static_cast<int>(point.x);
+    ev.y = static_cast<int>(point.y);
+    ev.modifiers = modifiers;
+    cef_mouse_button_type_t cefButton = MBT_LEFT;
+    if (button == 1) cefButton = MBT_MIDDLE;
+    else if (button == 2) cefButton = MBT_RIGHT;
+    // SendMouseClickEvent's 3rd arg is `mouseUp` — inverse of our `isDown`.
+    _browser->GetHost()->SendMouseClickEvent(ev, cefButton, isDown ? false : true, clickCount);
+}
+
+- (void)sendMouseWheelAt:(CGPoint)point deltaX:(int)deltaX deltaY:(int)deltaY {
+    if (!_browser) { return; }
+    CefMouseEvent ev;
+    ev.x = static_cast<int>(point.x);
+    ev.y = static_cast<int>(point.y);
+    _browser->GetHost()->SendMouseWheelEvent(ev, deltaX, deltaY);
+}
+
 - (void)detachBrowser:(CefRefPtr<CefBrowser>)browser {
     if (_browser && _browser->IsSame(browser)) {
         _browser = nullptr;
