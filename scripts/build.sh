@@ -76,6 +76,14 @@ if [[ "$WITH_CEF" == "1" ]]; then
     "@executable_path/../../../Chromium Embedded Framework.framework/Chromium Embedded Framework" \
     "$HELPER_MACOS/NativeBrowser Helper"
 
+  # Sign the helper with JIT/library-validation entitlements so the macOS
+  # kernel will let the renderer subprocess allocate V8 executable pages
+  # and dlopen the unsigned Chromium framework.
+  codesign --force --sign - \
+    --entitlements "$ROOT_DIR/Resources/Helper.entitlements" \
+    --timestamp=none \
+    "$HELPER_APP"
+
   clang++ \
     -x objective-c++ \
     -std=c++20 \

@@ -382,7 +382,10 @@ private:
 
     CefSettings settings;
     settings.no_sandbox = true;
-    settings.external_message_pump = true;
+    // Internal CEF-driven message loop: CefRunMessageLoop() will host both
+    // CEF and AppKit pumping. External pumping appears to leave the renderer
+    // launcher task indefinitely deferred on macOS in CEF 148.
+    settings.external_message_pump = false;
     settings.log_severity = LOGSEVERITY_WARNING;
     SetCEFString(&settings.browser_subprocess_path, NativeBrowserHelperExecutablePath());
     SetCEFString(&settings.cache_path, cacheURL.path);
@@ -411,25 +414,18 @@ private:
     return NativeBrowserCEFLastError ?: @"";
 }
 
-+ (void)doMessageLoopWork {
-    if (NativeBrowserCEFStarted) {
-        CefDoMessageLoopWork();
-    }
-}
-
-+ (void)drainMessageLoopBeforeShutdown {
++ (void)runMessageLoop {
     if (!NativeBrowserCEFStarted) {
         return;
     }
+    CefRunMessageLoop();
+}
 
-    NSDate *deadline = [NSDate dateWithTimeIntervalSinceNow:1.0];
-    while (NativeBrowserCEFOpenBrowserCount > 0 && [deadline timeIntervalSinceNow] > 0) {
-        @autoreleasepool {
-            CefDoMessageLoopWork();
-            [[NSRunLoop currentRunLoop] runMode:NSDefaultRunLoopMode
-                                     beforeDate:[NSDate dateWithTimeIntervalSinceNow:0.01]];
-        }
++ (void)quitMessageLoop {
+    if (!NativeBrowserCEFStarted) {
+        return;
     }
+    CefQuitMessageLoop();
 }
 
 + (void)shutdown {

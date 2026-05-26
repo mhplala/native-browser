@@ -18,8 +18,8 @@ NS_ASSUME_NONNULL_BEGIN
 + (BOOL)isVendorPrepared;
 + (BOOL)start;
 + (NSString *)lastErrorMessage;
-+ (void)doMessageLoopWork;
-+ (void)drainMessageLoopBeforeShutdown;
++ (void)runMessageLoop;
++ (void)quitMessageLoop;
 + (void)shutdown;
 @end
 
