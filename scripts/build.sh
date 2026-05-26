@@ -29,6 +29,9 @@ if [[ "$WITH_CEF" == "1" ]]; then
   HELPER_CONTENTS="$HELPER_APP/Contents"
   HELPER_MACOS="$HELPER_CONTENTS/MacOS"
   CHROMIUM_HOST="$ROOT_DIR/Sources/NativeBrowser/Chromium/ChromiumBrowserHost.swift"
+  CEF_BRIDGE_SRC="$ROOT_DIR/Sources/NativeBrowser/Chromium/CEFBridge.mm"
+  CEF_BRIDGE_BUILD_DIR="$ROOT_DIR/Build/cef-bridge"
+  CEF_BRIDGE_OBJ="$CEF_BRIDGE_BUILD_DIR/CEFBridge.o"
 
   if [[ ! -d "$CEF_FRAMEWORK" ]]; then
     echo "CEF framework not found at $CEF_FRAMEWORK" >&2
@@ -40,15 +43,21 @@ if [[ "$WITH_CEF" == "1" ]]; then
     exit 1
   fi
 
+  if [[ ! -f "$CEF_BRIDGE_SRC" ]]; then
+    echo "CEF bridge source not found at $CEF_BRIDGE_SRC. Task 6 adds this file." >&2
+    exit 1
+  fi
+
   CEF_WRAPPER="$("$ROOT_DIR/scripts/build-cef-wrapper.sh")"
 
   cp -R "$CEF_FRAMEWORK" "$FRAMEWORKS_DIR/"
+  mkdir -p "$CEF_BRIDGE_BUILD_DIR"
   mkdir -p "$HELPER_MACOS"
   cp "$ROOT_DIR/Resources/HelperInfo.plist" "$HELPER_CONTENTS/Info.plist"
   printf "APPL????" > "$HELPER_CONTENTS/PkgInfo"
 
   clang++ \
-    -std=c++17 \
+    -std=c++20 \
     -stdlib=libc++ \
     -ObjC++ \
     -I"$CEF_ROOT" \
@@ -61,16 +70,39 @@ if [[ "$WITH_CEF" == "1" ]]; then
     -Wl,-rpath,@executable_path/../../../ \
     -o "$HELPER_MACOS/NativeBrowser Helper"
 
+  clang++ \
+    -x objective-c++ \
+    -std=c++20 \
+    -stdlib=libc++ \
+    -fobjc-arc \
+    -DNDEBUG \
+    -DWRAPPING_CEF_SHARED \
+    -Wno-undefined-var-template \
+    -I"$CEF_ROOT" \
+    -I"$CEF_ROOT/include" \
+    -c "$CEF_BRIDGE_SRC" \
+    -o "$CEF_BRIDGE_OBJ"
+
   swiftc \
     -swift-version 6 \
     -target "$SWIFT_TARGET" \
+    -D CEF_ENABLED \
     -framework AppKit \
+    -framework Cocoa \
+    -framework "Chromium Embedded Framework" \
+    -F"$FRAMEWORKS_DIR" \
+    -Xlinker -rpath \
+    -Xlinker @executable_path/../Frameworks \
+    -Xlinker -lc++ \
     -import-objc-header "$ROOT_DIR/Sources/NativeBrowser/Chromium/CEFBridge.h" \
     "$ROOT_DIR/Sources/NativeBrowser/Core/"*.swift \
     "$ROOT_DIR/Sources/NativeBrowser/Chromium/BrowserHosting.swift" \
+    "$ROOT_DIR/Sources/NativeBrowser/Chromium/EmptyBrowserHost.swift" \
     "$CHROMIUM_HOST" \
     "$ROOT_DIR/Sources/NativeBrowser/UI/"*.swift \
     "$ROOT_DIR/Sources/NativeBrowser/App/"*.swift \
+    "$CEF_BRIDGE_OBJ" \
+    "$CEF_WRAPPER" \
     -o "$MACOS_DIR/NativeBrowser"
 else
   swiftc \

@@ -28,11 +28,11 @@ while IFS= read -r source; do
   object="$OBJ_DIR/$object_hash.o"
   clang++ \
     -x objective-c++ \
-    -std=c++17 \
+    -std=c++20 \
     -stdlib=libc++ \
     -DNDEBUG \
     -DWRAPPING_CEF_SHARED \
-    -DUSING_CHROMIUM_INCLUDES=1 \
+    -Wno-undefined-var-template \
     -I"$CEF_ROOT" \
     -I"$CEF_ROOT/include" \
     -c "$source" \

@@ -1,0 +1,449 @@
+#import "CEFBridge.h"
+
+#include <memory>
+#include <string>
+
+#include <crt_externs.h>
+
+#include "include/cef_app.h"
+#include "include/cef_browser.h"
+#include "include/cef_client.h"
+#include "include/cef_load_handler.h"
+#include "include/wrapper/cef_library_loader.h"
+
+@class CEFBrowserBridge;
+
+@interface CEFBrowserBridge ()
+- (void)attachBrowser:(CefRefPtr<CefBrowser>)browser;
+- (void)detachBrowser:(CefRefPtr<CefBrowser>)browser;
+- (void)resizeBrowser;
+@end
+
+@interface CEFContainerView : NSView
+@property (nonatomic, weak) CEFBrowserBridge *bridge;
+@end
+
+@implementation CEFContainerView
+- (void)layout {
+    [super layout];
+    [self.bridge resizeBrowser];
+}
+@end
+
+static NSString *NativeBrowserCEFLastError = @"";
+static BOOL NativeBrowserCEFStarted = NO;
+static std::unique_ptr<CefScopedLibraryLoader> NativeBrowserCEFLibraryLoader;
+
+static std::string StdStringFromNSString(NSString *string) {
+    const char *utf8 = [string UTF8String];
+    return utf8 == nullptr ? std::string() : std::string(utf8);
+}
+
+static NSString *NSStringFromCefString(const CefString &string) {
+    std::string value = string.ToString();
+    NSString *result = [[NSString alloc] initWithBytes:value.data()
+                                                length:value.length()
+                                              encoding:NSUTF8StringEncoding];
+    return result ?: @"";
+}
+
+static void SetCEFString(cef_string_t *target, NSString *value) {
+    CefString(target).FromString(StdStringFromNSString(value));
+}
+
+static void SetLastError(NSString *message) {
+    NativeBrowserCEFLastError = [message copy];
+}
+
+static void DispatchToMain(dispatch_block_t block) {
+    if ([NSThread isMainThread]) {
+        block();
+    } else {
+        dispatch_async(dispatch_get_main_queue(), block);
+    }
+}
+
+static NSString *NativeBrowserFrameworksPath(void) {
+    NSString *frameworksPath = [[NSBundle mainBundle] privateFrameworksPath];
+    if (frameworksPath.length > 0) {
+        return frameworksPath;
+    }
+
+    return [[[NSBundle mainBundle] bundlePath] stringByAppendingPathComponent:@"Contents/Frameworks"];
+}
+
+static NSString *NativeBrowserHelperExecutablePath(void) {
+    return [[NativeBrowserFrameworksPath()
+        stringByAppendingPathComponent:@"NativeBrowser Helper.app/Contents/MacOS"]
+        stringByAppendingPathComponent:@"NativeBrowser Helper"];
+}
+
+static BOOL EnsureDirectory(NSURL *url, NSString *errorPrefix) {
+    NSError *error = nil;
+    if ([[NSFileManager defaultManager] createDirectoryAtURL:url
+                                 withIntermediateDirectories:YES
+                                                  attributes:nil
+                                                       error:&error]) {
+        return YES;
+    }
+
+    SetLastError([NSString stringWithFormat:@"%@: %@", errorPrefix, error.localizedDescription]);
+    return NO;
+}
+
+class NativeBrowserCEFApp final : public CefApp {
+public:
+    NativeBrowserCEFApp() = default;
+
+private:
+    IMPLEMENT_REFCOUNTING(NativeBrowserCEFApp);
+};
+
+static CefRefPtr<NativeBrowserCEFApp> NativeBrowserCEFAppInstance;
+
+class NativeBrowserClient final : public CefClient,
+                                  public CefLifeSpanHandler,
+                                  public CefLoadHandler,
+                                  public CefDisplayHandler {
+public:
+    explicit NativeBrowserClient(CEFBrowserBridge *bridge) : bridge_(bridge) {}
+
+    CefRefPtr<CefLifeSpanHandler> GetLifeSpanHandler() override { return this; }
+    CefRefPtr<CefLoadHandler> GetLoadHandler() override { return this; }
+    CefRefPtr<CefDisplayHandler> GetDisplayHandler() override { return this; }
+
+    void OnAfterCreated(CefRefPtr<CefBrowser> browser) override {
+        CefRefPtr<CefBrowser> browserCopy = browser;
+        DispatchToBridge(^(CEFBrowserBridge *bridge) {
+            [bridge attachBrowser:browserCopy];
+            id<CEFBrowserBridgeDelegate> delegate = bridge.delegate;
+            [delegate browserBridgeDidCreateBrowser];
+        });
+    }
+
+    void OnBeforeClose(CefRefPtr<CefBrowser> browser) override {
+        CefRefPtr<CefBrowser> browserCopy = browser;
+        DispatchToBridge(^(CEFBrowserBridge *bridge) {
+            [bridge detachBrowser:browserCopy];
+        });
+    }
+
+    void OnTitleChange(CefRefPtr<CefBrowser> browser, const CefString &title) override {
+        NSString *swiftTitle = NSStringFromCefString(title);
+        DispatchToBridge(^(CEFBrowserBridge *bridge) {
+            id<CEFBrowserBridgeDelegate> delegate = bridge.delegate;
+            [delegate browserBridgeDidChangeTitle:swiftTitle];
+        });
+    }
+
+    void OnAddressChange(CefRefPtr<CefBrowser> browser,
+                         CefRefPtr<CefFrame> frame,
+                         const CefString &url) override {
+        if (!frame || !frame->IsMain()) {
+            return;
+        }
+
+        NSString *swiftURL = NSStringFromCefString(url);
+        DispatchToBridge(^(CEFBrowserBridge *bridge) {
+            id<CEFBrowserBridgeDelegate> delegate = bridge.delegate;
+            [delegate browserBridgeDidChangeURL:swiftURL];
+        });
+    }
+
+    void OnLoadingStateChange(CefRefPtr<CefBrowser> browser,
+                              bool isLoading,
+                              bool canGoBack,
+                              bool canGoForward) override {
+        DispatchToBridge(^(CEFBrowserBridge *bridge) {
+            id<CEFBrowserBridgeDelegate> delegate = bridge.delegate;
+            [delegate browserBridgeDidChangeLoading:isLoading
+                                          canGoBack:canGoBack
+                                       canGoForward:canGoForward];
+        });
+    }
+
+    void OnLoadError(CefRefPtr<CefBrowser> browser,
+                     CefRefPtr<CefFrame> frame,
+                     ErrorCode errorCode,
+                     const CefString &errorText,
+                     const CefString &failedUrl) override {
+        if (errorCode == ERR_ABORTED || !frame || !frame->IsMain()) {
+            return;
+        }
+
+        NSString *messageText = NSStringFromCefString(errorText);
+        NSString *message = messageText.length > 0
+            ? [NSString stringWithFormat:@"%@ (%d)", messageText, static_cast<int>(errorCode)]
+            : [NSString stringWithFormat:@"Page load failed (%d)", static_cast<int>(errorCode)];
+        NSString *url = NSStringFromCefString(failedUrl);
+
+        DispatchToBridge(^(CEFBrowserBridge *bridge) {
+            id<CEFBrowserBridgeDelegate> delegate = bridge.delegate;
+            [delegate browserBridgeDidFailWithMessage:message failingURL:url];
+        });
+    }
+
+    void Detach() { bridge_ = nil; }
+
+private:
+    void DispatchToBridge(void (^block)(CEFBrowserBridge *bridge)) {
+        __weak CEFBrowserBridge *weakBridge = bridge_;
+        DispatchToMain(^{
+            CEFBrowserBridge *bridge = weakBridge;
+            if (bridge == nil) {
+                return;
+            }
+            block(bridge);
+        });
+    }
+
+    __weak CEFBrowserBridge *bridge_;
+
+    IMPLEMENT_REFCOUNTING(NativeBrowserClient);
+};
+
+@implementation CEFApplicationBridge
+
++ (BOOL)isVendorPrepared {
+    NSString *frameworkPath = [NativeBrowserFrameworksPath()
+        stringByAppendingPathComponent:@"Chromium Embedded Framework.framework"];
+    NSString *helperPath = NativeBrowserHelperExecutablePath();
+    NSFileManager *fileManager = [NSFileManager defaultManager];
+
+    return [fileManager fileExistsAtPath:frameworkPath] && [fileManager isExecutableFileAtPath:helperPath];
+}
+
++ (BOOL)start {
+    if (NativeBrowserCEFStarted) {
+        return YES;
+    }
+
+    if (![self isVendorPrepared]) {
+        SetLastError(@"CEF runtime is not bundled with the application.");
+        return NO;
+    }
+
+    NativeBrowserCEFLibraryLoader = std::make_unique<CefScopedLibraryLoader>();
+    if (!NativeBrowserCEFLibraryLoader->LoadInMain()) {
+        NativeBrowserCEFLibraryLoader.reset();
+        SetLastError(@"Unable to load Chromium Embedded Framework in the main process.");
+        return NO;
+    }
+
+    NSFileManager *fileManager = [NSFileManager defaultManager];
+    NSError *directoryError = nil;
+    NSURL *appSupportURL = [fileManager URLForDirectory:NSApplicationSupportDirectory
+                                               inDomain:NSUserDomainMask
+                                      appropriateForURL:nil
+                                                 create:YES
+                                                  error:&directoryError];
+    if (appSupportURL == nil) {
+        NativeBrowserCEFLibraryLoader.reset();
+        SetLastError([NSString stringWithFormat:@"Unable to locate Application Support: %@",
+                                                directoryError.localizedDescription]);
+        return NO;
+    }
+
+    NSURL *cacheURL = [[appSupportURL URLByAppendingPathComponent:@"NativeBrowser" isDirectory:YES]
+        URLByAppendingPathComponent:@"CEFCache" isDirectory:YES];
+    if (!EnsureDirectory(cacheURL, @"Unable to create CEF cache directory")) {
+        NativeBrowserCEFLibraryLoader.reset();
+        return NO;
+    }
+
+    NSURL *logsURL = [fileManager URLForDirectory:NSLibraryDirectory
+                                         inDomain:NSUserDomainMask
+                                appropriateForURL:nil
+                                           create:YES
+                                            error:&directoryError];
+    if (logsURL == nil) {
+        NativeBrowserCEFLibraryLoader.reset();
+        SetLastError([NSString stringWithFormat:@"Unable to locate Library directory: %@",
+                                                directoryError.localizedDescription]);
+        return NO;
+    }
+    logsURL = [[logsURL URLByAppendingPathComponent:@"Logs" isDirectory:YES]
+        URLByAppendingPathComponent:@"NativeBrowser" isDirectory:YES];
+    if (!EnsureDirectory(logsURL, @"Unable to create CEF log directory")) {
+        NativeBrowserCEFLibraryLoader.reset();
+        return NO;
+    }
+
+    CefSettings settings;
+    settings.no_sandbox = true;
+    settings.external_message_pump = true;
+    SetCEFString(&settings.browser_subprocess_path, NativeBrowserHelperExecutablePath());
+    SetCEFString(&settings.cache_path, cacheURL.path);
+    SetCEFString(&settings.log_file, [logsURL.path stringByAppendingPathComponent:@"cef.log"]);
+
+    int argc = *_NSGetArgc();
+    char **argv = *_NSGetArgv();
+    CefMainArgs mainArgs(argc, argv);
+    NativeBrowserCEFAppInstance = new NativeBrowserCEFApp();
+
+    if (!CefInitialize(mainArgs, settings, NativeBrowserCEFAppInstance, nullptr)) {
+        NativeBrowserCEFAppInstance = nullptr;
+        NativeBrowserCEFLibraryLoader.reset();
+        SetLastError(@"CEF initialization failed.");
+        return NO;
+    }
+
+    NativeBrowserCEFStarted = YES;
+    SetLastError(@"");
+    return YES;
+}
+
++ (NSString *)lastErrorMessage {
+    return NativeBrowserCEFLastError ?: @"";
+}
+
++ (void)doMessageLoopWork {
+    if (NativeBrowserCEFStarted) {
+        CefDoMessageLoopWork();
+    }
+}
+
++ (void)shutdown {
+    if (!NativeBrowserCEFStarted) {
+        return;
+    }
+
+    NativeBrowserCEFStarted = NO;
+    CefShutdown();
+    NativeBrowserCEFAppInstance = nullptr;
+    NativeBrowserCEFLibraryLoader.reset();
+}
+
+@end
+
+@implementation CEFBrowserBridge {
+    CEFContainerView *_view;
+    CefRefPtr<NativeBrowserClient> _client;
+    CefRefPtr<CefBrowser> _browser;
+    BOOL _closing;
+}
+
+- (instancetype)initWithInitialURL:(NSString *)initialURL {
+    self = [super init];
+    if (self == nil) {
+        return nil;
+    }
+
+    _view = [[CEFContainerView alloc] initWithFrame:NSRectFromCGRect(CGRectMake(0, 0, 1, 1))];
+    _view.bridge = self;
+    _view.wantsLayer = YES;
+    _view.autoresizesSubviews = YES;
+    _client = new NativeBrowserClient(self);
+
+    [self createBrowserWithURL:initialURL];
+    return self;
+}
+
+- (void)dealloc {
+    [self close];
+}
+
+- (NSView *)view {
+    return _view;
+}
+
+- (void)createBrowserWithURL:(NSString *)url {
+    CefWindowInfo windowInfo;
+    NSRect bounds = _view.bounds;
+    int width = MAX(1, static_cast<int>(NSWidth(bounds)));
+    int height = MAX(1, static_cast<int>(NSHeight(bounds)));
+    windowInfo.SetAsChild((__bridge CefWindowHandle)_view, CefRect(0, 0, width, height));
+
+    CefBrowserSettings browserSettings;
+    CefString cefURL;
+    cefURL.FromString(StdStringFromNSString(url));
+    CefBrowserHost::CreateBrowser(windowInfo, _client, cefURL, browserSettings, nullptr, nullptr);
+}
+
+- (void)attachBrowser:(CefRefPtr<CefBrowser>)browser {
+    _browser = browser;
+    [self resizeBrowser];
+
+    if (_closing && _browser) {
+        _browser->GetHost()->CloseBrowser(true);
+    }
+}
+
+- (void)detachBrowser:(CefRefPtr<CefBrowser>)browser {
+    if (_browser && _browser->IsSame(browser)) {
+        _browser = nullptr;
+    }
+}
+
+- (void)resizeBrowser {
+    if (!_browser) {
+        return;
+    }
+
+    CefWindowHandle windowHandle = _browser->GetHost()->GetWindowHandle();
+    if (windowHandle == nullptr) {
+        return;
+    }
+
+    NSView *browserView = (__bridge NSView *)windowHandle;
+    if (browserView.superview == _view) {
+        browserView.frame = _view.bounds;
+        browserView.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+    }
+
+    _browser->GetHost()->WasResized();
+}
+
+- (void)loadURL:(NSString *)url {
+    if (!_browser) {
+        return;
+    }
+
+    CefRefPtr<CefFrame> frame = _browser->GetMainFrame();
+    if (!frame) {
+        return;
+    }
+
+    CefString cefURL;
+    cefURL.FromString(StdStringFromNSString(url));
+    frame->LoadURL(cefURL);
+}
+
+- (void)goBack {
+    if (_browser && _browser->CanGoBack()) {
+        _browser->GoBack();
+    }
+}
+
+- (void)goForward {
+    if (_browser && _browser->CanGoForward()) {
+        _browser->GoForward();
+    }
+}
+
+- (void)reload {
+    if (_browser) {
+        _browser->Reload();
+    }
+}
+
+- (void)stopLoading {
+    if (_browser) {
+        _browser->StopLoad();
+    }
+}
+
+- (void)close {
+    _closing = YES;
+
+    if (_client) {
+        _client->Detach();
+    }
+
+    if (_browser) {
+        _browser->GetHost()->CloseBrowser(true);
+        _browser = nullptr;
+    }
+}
+
+@end
