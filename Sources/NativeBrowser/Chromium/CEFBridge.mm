@@ -711,6 +711,13 @@ private:
     _browser->GetHost()->WasResized();
 }
 
+- (void)didResize {
+    if (!_browser) {
+        return;
+    }
+    _browser->GetHost()->WasResized();
+}
+
 - (void)deliverPaintBuffer:(NSData *)payload width:(int)width height:(int)height {
     if (payload.length == 0 || width <= 0 || height <= 0) {
         return;

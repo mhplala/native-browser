@@ -34,6 +34,14 @@ final class OSRRenderingView: NSView, @preconcurrency OSRRenderingViewProtocol {
         bridge?.containerViewDidMoveToWindow()
     }
 
+    override func setFrameSize(_ newSize: NSSize) {
+        let oldSize = frame.size
+        super.setFrameSize(newSize)
+        if newSize != oldSize {
+            bridge?.didResize()
+        }
+    }
+
     override func viewDidChangeBackingProperties() {
         super.viewDidChangeBackingProperties()
         if let scale = window?.backingScaleFactor {

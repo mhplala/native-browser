@@ -45,6 +45,11 @@ NS_ASSUME_NONNULL_BEGIN
 /// asks CEF to re-emit GetScreenInfo and re-paint.
 - (void)didChangeBackingScale;
 
+/// Invoked from OSRRenderingView when its frame size changes. The bridge
+/// asks CEF to re-query GetViewRect and schedule a new OnPaint at the new
+/// dimensions.
+- (void)didResize;
+
 /// Invoked from CefRenderHandler::OnPaint on the main thread. The bridge
 /// hands the payload off to the OSRRenderingView for blitting.
 - (void)deliverPaintBuffer:(NSData *)payload width:(int)width height:(int)height;
