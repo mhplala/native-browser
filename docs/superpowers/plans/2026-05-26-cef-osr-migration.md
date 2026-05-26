@@ -164,6 +164,53 @@ with:
     // to be inside a window so the eventual paint has something to draw on.
 ```
 
+- [ ] **Step 1.4.5: Inject `--disable-gpu` + `--disable-gpu-compositing` in OSR mode**
+
+**This step is load-bearing.** Empirically (verified against cefclient's `client_app_browser.cc:52-61`), Chromium will not spawn a renderer subprocess in OSR mode without GPU compositing being explicitly disabled (unless shared-texture mode is also enabled, which is a deferred upgrade). Without these switches, `OnAfterCreated` fires but no `--type=renderer` process appears and `OnPaint` is never called.
+
+In `CEFBridge.mm`, find the existing `OnBeforeCommandLineProcessing` override on `NativeBrowserCEFApp`:
+
+```cpp
+    void OnBeforeCommandLineProcessing(
+        const CefString& process_type,
+        CefRefPtr<CefCommandLine> command_line) override {
+        // Chrome runtime CHECKs that subprocesses carry --lang. Inject it
+        // for every process type if not already present.
+        if (!command_line->HasSwitch("lang")) {
+            command_line->AppendSwitchWithValue("lang", "en-US");
+        }
+    }
+```
+
+Replace with:
+
+```cpp
+    void OnBeforeCommandLineProcessing(
+        const CefString& process_type,
+        CefRefPtr<CefCommandLine> command_line) override {
+        // Chrome runtime CHECKs that subprocesses carry --lang. Inject it
+        // for every process type if not already present.
+        if (!command_line->HasSwitch("lang")) {
+            command_line->AppendSwitchWithValue("lang", "en-US");
+        }
+
+        // OSR-mode switches. Only meaningful on the main (browser) process,
+        // but propagated to children by Chromium automatically.
+        // Match cefclient's client_app_browser.cc:52-61: without
+        // --disable-gpu + --disable-gpu-compositing, the renderer subprocess
+        // is never spawned because there is no compositor target to bind to.
+        // Shared-texture mode would be the alternative; we don't use it.
+        if (process_type.empty()) {
+            if (!command_line->HasSwitch("disable-gpu")) {
+                command_line->AppendSwitch("disable-gpu");
+            }
+            if (!command_line->HasSwitch("disable-gpu-compositing")) {
+                command_line->AppendSwitch("disable-gpu-compositing");
+            }
+        }
+    }
+```
+
 - [ ] **Step 1.5: Build**
 
 Run:
@@ -220,9 +267,13 @@ git add Sources/NativeBrowser/Chromium/CEFBridge.mm Sources/NativeBrowser/Chromi
 git commit -m "Switch CEF to OSR mode; renderer subprocess now spawns
 
 windowless_rendering_enabled=true + SetAsWindowless(nullptr) +
-CefRenderHandler with placeholder GetViewRect/OnPaint. ps -ef now
-shows --type=renderer, confirming the macOS SetAsChild dead-end is
-behind us. Window still blank; paint plumbing arrives in Task 3.
+CefRenderHandler with placeholder GetViewRect/OnPaint, plus the
+--disable-gpu / --disable-gpu-compositing switches required by
+Chromium's OSR path when shared-texture mode is not enabled (see
+cefclient's client_app_browser.cc:52-61 for the canonical pattern).
+ps -ef now shows --type=renderer, confirming the macOS SetAsChild
+dead-end is behind us. Window still blank; paint plumbing arrives
+in Task 3.
 
 Co-Authored-By: Claude Opus 4.7 (1M context) <noreply@anthropic.com>"
 ```
