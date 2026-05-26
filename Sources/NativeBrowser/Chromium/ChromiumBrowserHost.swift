@@ -27,7 +27,8 @@ final class ChromiumBrowserHost: NSObject, BrowserHosting, CEFBrowserBridgeDeleg
             isLoading: true,
             canGoBack: false,
             canGoForward: false,
-            errorMessage: nil
+            errorMessage: nil,
+            loadingProgress: nil
         )
 
         super.init()
@@ -47,6 +48,7 @@ final class ChromiumBrowserHost: NSObject, BrowserHosting, CEFBrowserBridgeDeleg
             $0.displayURL = normalizedURL
             $0.isLoading = true
             $0.errorMessage = nil
+            $0.loadingProgress = nil
         }
         bridge.loadURL(normalizedURL)
     }
@@ -63,6 +65,7 @@ final class ChromiumBrowserHost: NSObject, BrowserHosting, CEFBrowserBridgeDeleg
         updateState {
             $0.isLoading = true
             $0.errorMessage = nil
+            $0.loadingProgress = nil
         }
         bridge.reload()
     }
@@ -109,7 +112,17 @@ final class ChromiumBrowserHost: NSObject, BrowserHosting, CEFBrowserBridgeDeleg
                 $0.canGoForward = canGoForward
                 if isLoading {
                     $0.errorMessage = nil
+                } else {
+                    $0.loadingProgress = nil
                 }
+            }
+        }
+    }
+
+    nonisolated func browserBridgeDidChangeLoadingProgress(_ progress: Double) {
+        Task { @MainActor [weak self] in
+            self?.updateState {
+                $0.loadingProgress = progress
             }
         }
     }
@@ -122,6 +135,7 @@ final class ChromiumBrowserHost: NSObject, BrowserHosting, CEFBrowserBridgeDeleg
                 }
                 $0.isLoading = false
                 $0.errorMessage = message
+                $0.loadingProgress = nil
             }
         }
     }

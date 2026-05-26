@@ -30,7 +30,14 @@ final class BrowserToolbarView: NSView {
         addressField.stringValue = state.displayURL
         progressBar.isHidden = !state.isLoading
         if state.isLoading {
-            progressBar.startAnimation(nil)
+            if let loadingProgress = state.loadingProgress {
+                progressBar.isIndeterminate = false
+                progressBar.doubleValue = loadingProgress
+                progressBar.stopAnimation(nil)
+            } else {
+                progressBar.isIndeterminate = true
+                progressBar.startAnimation(nil)
+            }
         } else {
             progressBar.stopAnimation(nil)
         }
@@ -58,6 +65,8 @@ final class BrowserToolbarView: NSView {
         addressField.translatesAutoresizingMaskIntoConstraints = false
 
         progressBar.isIndeterminate = true
+        progressBar.minValue = 0
+        progressBar.maxValue = 1
         progressBar.style = .bar
         progressBar.controlSize = .mini
         progressBar.isHidden = true

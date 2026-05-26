@@ -48,7 +48,8 @@ final class EmptyBrowserHost: BrowserHosting {
             isLoading: false,
             canGoBack: false,
             canGoForward: false,
-            errorMessage: nil
+            errorMessage: nil,
+            loadingProgress: nil
         )
     }
 

@@ -190,6 +190,13 @@ public:
         });
     }
 
+    void OnLoadingProgressChange(CefRefPtr<CefBrowser> browser, double progress) override {
+        DispatchToBridge(^(CEFBrowserBridge *bridge) {
+            id<CEFBrowserBridgeDelegate> delegate = bridge.delegate;
+            [delegate browserBridgeDidChangeLoadingProgress:progress];
+        });
+    }
+
     void OnLoadError(CefRefPtr<CefBrowser> browser,
                      CefRefPtr<CefFrame> frame,
                      ErrorCode errorCode,

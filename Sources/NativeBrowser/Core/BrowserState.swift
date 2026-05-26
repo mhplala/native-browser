@@ -7,6 +7,34 @@ struct BrowserState: Equatable {
     var canGoBack: Bool
     var canGoForward: Bool
     var errorMessage: String?
+    private var clampedLoadingProgress: Double?
+
+    var loadingProgress: Double? {
+        get {
+            clampedLoadingProgress
+        }
+        set {
+            clampedLoadingProgress = newValue.map { min(max($0, 0), 1) }
+        }
+    }
+
+    init(
+        title: String,
+        displayURL: String,
+        isLoading: Bool,
+        canGoBack: Bool,
+        canGoForward: Bool,
+        errorMessage: String?,
+        loadingProgress: Double? = nil
+    ) {
+        self.title = title
+        self.displayURL = displayURL
+        self.isLoading = isLoading
+        self.canGoBack = canGoBack
+        self.canGoForward = canGoForward
+        self.errorMessage = errorMessage
+        self.clampedLoadingProgress = loadingProgress.map { min(max($0, 0), 1) }
+    }
 
     static let initial = BrowserState(
         title: "Native Browser",
@@ -14,6 +42,7 @@ struct BrowserState: Equatable {
         isLoading: false,
         canGoBack: false,
         canGoForward: false,
-        errorMessage: nil
+        errorMessage: nil,
+        loadingProgress: nil
     )
 }

@@ -9,6 +9,7 @@ NS_ASSUME_NONNULL_BEGIN
 - (void)browserBridgeDidChangeTitle:(NSString *)title;
 - (void)browserBridgeDidChangeURL:(NSString *)url;
 - (void)browserBridgeDidChangeLoading:(BOOL)isLoading canGoBack:(BOOL)canGoBack canGoForward:(BOOL)canGoForward;
+- (void)browserBridgeDidChangeLoadingProgress:(double)progress;
 - (void)browserBridgeDidFailWithMessage:(NSString *)message failingURL:(NSString *)url;
 @end
 

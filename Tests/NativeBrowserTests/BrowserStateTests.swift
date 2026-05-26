@@ -25,6 +25,39 @@ struct BrowserStateTests {
             exit(1)
         }
 
+        guard initial.loadingProgress == nil else {
+            fputs("FAIL: initial progress should be nil\n", stderr)
+            exit(1)
+        }
+
+        let lowProgress = BrowserState(
+            title: "Native Browser",
+            displayURL: "https://example.com",
+            isLoading: true,
+            canGoBack: false,
+            canGoForward: false,
+            errorMessage: nil,
+            loadingProgress: -0.2
+        )
+        guard lowProgress.loadingProgress == 0 else {
+            fputs("FAIL: progress should clamp to lower bound\n", stderr)
+            exit(1)
+        }
+
+        let highProgress = BrowserState(
+            title: "Native Browser",
+            displayURL: "https://example.com",
+            isLoading: true,
+            canGoBack: false,
+            canGoForward: false,
+            errorMessage: nil,
+            loadingProgress: 1.4
+        )
+        guard highProgress.loadingProgress == 1 else {
+            fputs("FAIL: progress should clamp to upper bound\n", stderr)
+            exit(1)
+        }
+
         print("BrowserStateTests passed")
     }
 }
