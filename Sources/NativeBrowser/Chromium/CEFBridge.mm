@@ -241,9 +241,15 @@ public:
             if (!bridge) { return; }
             NSView *view = bridge.view;
             NSRect bounds = view.bounds;
-            result = CefRect(0, 0,
-                             MAX(1, static_cast<int>(NSWidth(bounds))),
-                             MAX(1, static_cast<int>(NSHeight(bounds))));
+            int w = static_cast<int>(NSWidth(bounds));
+            int h = static_cast<int>(NSHeight(bounds));
+            if (w < 1 || h < 1) {
+                NSLog(@"NativeBrowserCEF GetViewRect: clamping degenerate view bounds %dx%d to 1x1 — "
+                      @"this is the symptom that broke SetAsChild-era renderer spawn", w, h);
+                w = MAX(1, w);
+                h = MAX(1, h);
+            }
+            result = CefRect(0, 0, w, h);
         };
         if ([NSThread isMainThread]) { fetch(); }
         else { dispatch_sync(dispatch_get_main_queue(), fetch); }
@@ -263,13 +269,13 @@ public:
             NSView *view = bridge.view;
             NSWindow *window = view.window;
             if (!window) { return; }
-            // CEF passes view-local point in DIP, top-left origin.
-            // Convert: view-local → window → screen.
-            NSPoint viewPt = NSMakePoint(viewX, view.bounds.size.height - viewY);
+            // CEF reports view-local coords in DIP, top-left origin.
+            // OSRRenderingView.isFlipped == true, so the view's local coord
+            // system is already top-left — no pre-flip needed.
+            NSPoint viewPt = NSMakePoint(viewX, viewY);
             NSPoint windowPt = [view convertPoint:viewPt toView:nil];
-            NSRect windowRect = NSMakeRect(windowPt.x, windowPt.y, 0, 0);
-            NSRect screenRect = [window convertRectToScreen:windowRect];
-            // Flip Y back: macOS screen origin is bottom-left, CEF wants top-left.
+            NSRect screenRect = [window convertRectToScreen:NSMakeRect(windowPt.x, windowPt.y, 0, 0)];
+            // macOS screen coords are bottom-left origin; CEF expects top-left.
             NSScreen *screen = window.screen ?: [NSScreen mainScreen];
             outX = static_cast<int>(screenRect.origin.x);
             outY = static_cast<int>(NSMaxY(screen.frame) - screenRect.origin.y);
@@ -580,9 +586,10 @@ private:
 @end
 
 @implementation CEFBrowserBridge {
-    // Runtime class is OSRRenderingView (Swift). Declared as NSView so this
-    // translation unit doesn't need to import the generated Swift header.
-    NSView *_view;
+    // Runtime class is OSRRenderingView (Swift). Typed through the Obj-C
+    // OSRRenderingViewProtocol so this translation unit doesn't need to
+    // import the generated Swift header but still gets a stable contract.
+    NSView<OSRRenderingViewProtocol> *_view;
     CefRefPtr<NativeBrowserClient> _client;
     CefRefPtr<CefBrowser> _browser;
     NSString *_pendingURL;
@@ -596,12 +603,11 @@ private:
         return nil;
     }
 
-    Class osrViewClass = NSClassFromString(@"NativeBrowser.OSRRenderingView");
-    NSAssert(osrViewClass != Nil, @"OSRRenderingView Swift class not found");
+    Class osrViewClass = NSClassFromString(@"OSRRenderingView");
+    NSAssert(osrViewClass != Nil, @"OSRRenderingView Obj-C class not found — did @objc(OSRRenderingView) get dropped?");
     _view = [[osrViewClass alloc] initWithFrame:NSMakeRect(0, 0, 1180, 694)];
-    [_view setValue:self forKey:@"bridge"];
+    _view.bridge = self;
     _view.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
-    _view.autoresizesSubviews = YES;
     _client = new NativeBrowserClient(self);
     _pendingURL = [initialURL copy];
 
@@ -665,6 +671,8 @@ private:
 }
 
 - (void)attachBrowser:(CefRefPtr<CefBrowser>)browser {
+    NSAssert(_browser == nullptr || _browser->IsSame(browser),
+             @"attachBrowser called twice with a different CefBrowser");
     _creating = NO;
     if (!_browser || !_browser->IsSame(browser)) {
         NativeBrowserCEFOpenBrowserCount += 1;
@@ -707,24 +715,20 @@ private:
     if (payload.length == 0 || width <= 0 || height <= 0) {
         return;
     }
-    NSView *viewLocal = _view;
-    int wOuter = width, hOuter = height;
-    dispatch_block_t apply = ^{
-        SEL sel = NSSelectorFromString(@"updatePaint:width:height:");
-        if (![viewLocal respondsToSelector:sel]) { return; }
-        NSMethodSignature *sig = [viewLocal methodSignatureForSelector:sel];
-        NSInvocation *inv = [NSInvocation invocationWithMethodSignature:sig];
-        inv.target = viewLocal;
-        inv.selector = sel;
-        NSData *p = payload;  // bridged retained capture
-        NSInteger w = wOuter, h = hOuter;  // mutable locals so &w/&h are not const
-        [inv setArgument:&p atIndex:2];
-        [inv setArgument:&w atIndex:3];
-        [inv setArgument:&h atIndex:4];
-        [inv invoke];
-    };
-    if ([NSThread isMainThread]) { apply(); }
-    else { dispatch_async(dispatch_get_main_queue(), apply); }
+    NSUInteger expected = (NSUInteger)width * (NSUInteger)height * 4;
+    if (payload.length < expected) {
+        NSLog(@"NativeBrowserCEF deliverPaintBuffer: truncated payload (%lu < %lu) for %dx%d",
+              (unsigned long)payload.length, (unsigned long)expected, width, height);
+        return;
+    }
+    __strong NSView<OSRRenderingViewProtocol> *viewLocal = _view;
+    if ([NSThread isMainThread]) {
+        [viewLocal updatePaint:payload width:width height:height];
+    } else {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [viewLocal updatePaint:payload width:width height:height];
+        });
+    }
 }
 
 - (void)detachBrowser:(CefRefPtr<CefBrowser>)browser {

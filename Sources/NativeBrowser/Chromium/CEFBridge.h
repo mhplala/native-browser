@@ -2,6 +2,8 @@
 
 #import <Cocoa/Cocoa.h>
 
+#import "OSRRenderingViewProtocol.h"
+
 NS_ASSUME_NONNULL_BEGIN
 
 @protocol CEFBrowserBridgeDelegate <NSObject>
