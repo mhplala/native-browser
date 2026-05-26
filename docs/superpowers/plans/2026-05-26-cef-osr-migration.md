@@ -110,7 +110,7 @@ Add the minimal required `CefRenderHandler` overrides inside the class body (any
     }
 ```
 
-- [ ] **Step 1.3: Switch `createBrowserWithURL` to `SetAsWindowless`**
+- [ ] **Step 1.3: Switch `createBrowserWithURL` to `SetAsWindowless` (passing the host view)**
 
 Find the method `- (void)createBrowserWithURL:(NSString *)url` in `CEFBridge.mm`. Replace the body that currently does `SetAsChild` + `runtime_style = ALLOY`:
 
@@ -130,9 +130,12 @@ with:
 ```cpp
 - (void)createBrowserWithURL:(NSString *)url {
     CefWindowInfo windowInfo;
-    // OSR: no parent NSView; CEF paints into a buffer we receive via OnPaint.
-    // runtime_style is implicitly Alloy in OSR.
-    windowInfo.SetAsWindowless(nullptr);
+    // OSR: CEF paints into a buffer we receive via OnPaint. Pass our host
+    // NSView as parent_view — cefclient's browser_window_osr_mac.mm:1462
+    // does this even in OSR mode (the view is the focus / screen-positioning
+    // anchor for Chromium). Passing nullptr causes the renderer subprocess
+    // never to spawn. SetAsWindowless implicitly sets runtime_style to Alloy.
+    windowInfo.SetAsWindowless((__bridge CefWindowHandle)_view);
     ...
 ```
 
