@@ -1,7 +1,7 @@
 import AppKit
 
 @MainActor
-final class ChromiumBrowserHost: NSObject, BrowserHosting, CEFBrowserBridgeDelegate {
+final class ChromiumBrowserHost: NSObject, BrowserHosting, CEFBrowserBridgeDelegate, CEFBrowserBridgeHistorySink {
     let view: NSView
     var currentState: BrowserState {
         state
@@ -9,13 +9,15 @@ final class ChromiumBrowserHost: NSObject, BrowserHosting, CEFBrowserBridgeDeleg
     var stateDidChange: (@MainActor (BrowserState) -> Void)?
 
     private let bridge: CEFBrowserBridge
+    private let historyStore: HistoryStore?
     private var state: BrowserState {
         didSet {
             stateDidChange?(state)
         }
     }
 
-    init(initialURL: String) {
+    init(initialURL: String, historyStore: HistoryStore?) {
+        self.historyStore = historyStore
         let normalizedURL = URLNormalizer.normalize(initialURL) ?? "https://www.apple.com"
         let bridge = CEFBrowserBridge(initialURL: normalizedURL)
 
@@ -33,6 +35,7 @@ final class ChromiumBrowserHost: NSObject, BrowserHosting, CEFBrowserBridgeDeleg
 
         super.init()
         bridge.delegate = self
+        bridge.historySink = self
     }
 
     func load(_ input: String) {
@@ -137,6 +140,12 @@ final class ChromiumBrowserHost: NSObject, BrowserHosting, CEFBrowserBridgeDeleg
                 $0.errorMessage = message
                 $0.loadingProgress = nil
             }
+        }
+    }
+
+    nonisolated func recordVisit(_ url: String, title: String) {
+        Task { @MainActor [weak self] in
+            self?.historyStore?.recordVisit(url: url, title: title)
         }
     }
 

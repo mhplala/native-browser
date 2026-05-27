@@ -155,6 +155,7 @@ void NativeBrowserClient::OnBeforeClose(CefRefPtr<CefBrowser> browser) {
 void NativeBrowserClient::OnTitleChange(CefRefPtr<CefBrowser> browser, const CefString &title) {
     NSString *swiftTitle = NSStringFromCefString(title);
     DispatchToBridge(^(CEFBrowserBridge *bridge) {
+        bridge.lastKnownTitle = swiftTitle ?: @"";
         id<CEFBrowserBridgeDelegate> delegate = bridge.delegate;
         [delegate browserBridgeDidChangeTitle:swiftTitle];
     });
@@ -208,6 +209,18 @@ void NativeBrowserClient::OnLoadError(CefRefPtr<CefBrowser> browser,
     DispatchToBridge(^(CEFBrowserBridge *bridge) {
         id<CEFBrowserBridgeDelegate> delegate = bridge.delegate;
         [delegate browserBridgeDidFailWithMessage:message failingURL:url];
+    });
+}
+
+void NativeBrowserClient::OnLoadEnd(CefRefPtr<CefBrowser> browser,
+                                    CefRefPtr<CefFrame> frame,
+                                    int httpStatusCode) {
+    if (!frame || !frame->IsMain()) return;
+    if (httpStatusCode < 200 || httpStatusCode >= 400) return;
+    NSString *url = NSStringFromCefString(frame->GetURL());
+    if (![url hasPrefix:@"http://"] && ![url hasPrefix:@"https://"]) return;
+    DispatchToBridge(^(CEFBrowserBridge *bridge) {
+        [bridge recordHistoryForURL:url];
     });
 }
 

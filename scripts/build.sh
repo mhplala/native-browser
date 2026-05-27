@@ -20,6 +20,8 @@ rm -rf "$APP_DIR"
 mkdir -p "$MACOS_DIR" "$RESOURCES_DIR" "$FRAMEWORKS_DIR"
 
 cp "$ROOT_DIR/Resources/Info.plist" "$CONTENTS_DIR/Info.plist"
+cp "$ROOT_DIR/Resources/newtab.html" "$RESOURCES_DIR/newtab.html"
+cp "$ROOT_DIR/Resources/newtab.css"  "$RESOURCES_DIR/newtab.css"
 printf "APPL????" > "$CONTENTS_DIR/PkgInfo"
 
 if [[ "$WITH_CEF" == "1" ]]; then
@@ -140,6 +142,22 @@ if [[ "$WITH_CEF" == "1" ]]; then
     -c "$CEF_BRIDGE_SRC" \
     -o "$CEF_BRIDGE_OBJ"
 
+  CEF_SCHEME_SRC="$ROOT_DIR/Sources/NativeBrowser/Chromium/AppSchemeHandler.mm"
+  CEF_SCHEME_OBJ="$CEF_BRIDGE_BUILD_DIR/AppSchemeHandler.o"
+  clang++ \
+    -x objective-c++ \
+    -std=c++20 \
+    -stdlib=libc++ \
+    -fobjc-arc \
+    -DNDEBUG \
+    -DWRAPPING_CEF_SHARED \
+    -Wno-undefined-var-template \
+    -I"$CEF_ROOT" \
+    -I"$CEF_ROOT/include" \
+    -I"$ROOT_DIR/Sources/NativeBrowser/Chromium" \
+    -c "$CEF_SCHEME_SRC" \
+    -o "$CEF_SCHEME_OBJ"
+
   clang++ \
     -x objective-c++ \
     -std=c++20 \
@@ -167,6 +185,8 @@ if [[ "$WITH_CEF" == "1" ]]; then
     -Xlinker -lc++ \
     -import-objc-header "$ROOT_DIR/Sources/NativeBrowser/Chromium/CEFBridge.h" \
     "$ROOT_DIR/Sources/NativeBrowser/Core/"*.swift \
+    "$ROOT_DIR/Sources/NativeBrowser/History/"*.swift \
+    "$ROOT_DIR/Sources/NativeBrowser/Suggestions/"*.swift \
     "$ROOT_DIR/Sources/NativeBrowser/Chromium/BrowserHosting.swift" \
     "$ROOT_DIR/Sources/NativeBrowser/Chromium/EmptyBrowserHost.swift" \
     "$ROOT_DIR/Sources/NativeBrowser/Chromium/OSRRenderingView.swift" \
@@ -175,6 +195,7 @@ if [[ "$WITH_CEF" == "1" ]]; then
     "$ROOT_DIR/Sources/NativeBrowser/App/"*.swift \
     "$CEF_BRIDGE_OBJ" \
     "$CEF_CLIENT_OBJ" \
+    "$CEF_SCHEME_OBJ" \
     "$CEF_WRAPPER" \
     -o "$MACOS_DIR/NativeBrowser"
 else
@@ -183,6 +204,8 @@ else
     -target "$SWIFT_TARGET" \
     -framework AppKit \
     "$ROOT_DIR/Sources/NativeBrowser/Core/"*.swift \
+    "$ROOT_DIR/Sources/NativeBrowser/History/"*.swift \
+    "$ROOT_DIR/Sources/NativeBrowser/Suggestions/"*.swift \
     "$ROOT_DIR/Sources/NativeBrowser/Chromium/BrowserHosting.swift" \
     "$ROOT_DIR/Sources/NativeBrowser/Chromium/EmptyBrowserHost.swift" \
     "$ROOT_DIR/Sources/NativeBrowser/UI/"*.swift \

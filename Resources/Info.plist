@@ -22,5 +22,12 @@
   <string>15.0</string>
   <key>NSHighResolutionCapable</key>
   <true/>
+  <!-- Chromium 148 transitively touches IOBluetooth from its font-rendering
+       stack on macOS Tahoe (fontations → +[IOBluetoothDevice pairedDevices]).
+       Without a usage-description string, TCC kills the process the first
+       time that codepath runs (SIGABRT, "TCC_CRASHING_DUE_TO_PRIVACY_VIOLATION").
+       We don't actually use Bluetooth — this string just satisfies TCC. -->
+  <key>NSBluetoothAlwaysUsageDescription</key>
+  <string>Used by the embedded Chromium engine.</string>
 </dict>
 </plist>

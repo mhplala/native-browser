@@ -1,6 +1,7 @@
 #import "CEFBridge.h"
 #import "CEFBridgeInternal.h"
 #import "NativeBrowserClient.h"
+#import "AppSchemeHandler.h"
 
 #include <algorithm>
 #include <memory>
@@ -143,6 +144,26 @@ public:
                 command_line->AppendSwitch("disable-gpu-compositing");
             }
         }
+
+        // Chromium otherwise tries to read/write OS Keychain entries for
+        // cookie / OSCrypt encryption keys, which prompts the user on
+        // every launch. The mock keychain lives in memory only — fine for
+        // a single-instance browser without password sync. Matches cefclient
+        // tests/shared/browser/client_app_browser.cc.
+#if defined(OS_MAC) || 1   // OS_MAC isn't visible at compile time on this
+                           // wrapper-only build; we know we're on macOS.
+        if (process_type.empty() && !command_line->HasSwitch("use-mock-keychain")) {
+            command_line->AppendSwitch("use-mock-keychain");
+        }
+#endif
+    }
+
+    void OnRegisterCustomSchemes(CefRawPtr<CefSchemeRegistrar> registrar) override {
+        registrar->AddCustomScheme(
+            "app",
+            CEF_SCHEME_OPTION_STANDARD |
+            CEF_SCHEME_OPTION_SECURE |
+            CEF_SCHEME_OPTION_CORS_ENABLED);
     }
 
 private:
@@ -155,6 +176,7 @@ private:
         }
 
         void OnContextInitialized() override {
+            CefRegisterSchemeHandlerFactory("app", "" /*domain*/, new AppSchemeHandlerFactory());
             NativeBrowserDispatchToMain(^{
                 NotifyCEFContextReady();
             });
@@ -350,6 +372,11 @@ static CefRefPtr<NativeBrowserCEFApp> NativeBrowserCEFAppInstance;
 
 - (NSView *)view {
     return _view;
+}
+
+- (void)recordHistoryForURL:(NSString *)url {
+    NSString *title = self.lastKnownTitle ?: @"";
+    [self.historySink recordVisit:url title:title];
 }
 
 - (void)createBrowserWithURL:(NSString *)url {
