@@ -52,6 +52,9 @@ final class BrowserWindowController: NSWindowController, NSToolbarDelegate {
         }
         window.titleVisibility = .hidden
         window.titlebarAppearsTransparent = true
+        // Prevent macOS from inserting an automatic tab bar (a second toolbar
+        // row underneath ours) when more than one window of the app is open.
+        window.tabbingMode = .disallowed
         window.center()
 
         super.init(window: window)
@@ -249,7 +252,10 @@ final class BrowserWindowController: NSWindowController, NSToolbarDelegate {
 
     private func configureContent() {
         guard let contentView = window?.contentView else { return }
-        contentView.wantsLayer = true
+        // Deliberately do NOT set contentView.wantsLayer here. Forcing a
+        // backing layer on the contentView made a grey band visible just
+        // below the toolbar in some macOS Tahoe configurations (the layer's
+        // own backing painted through before CEF's child surface mounted).
         for tab in tabManager.tabs {
             addTabView(tab.browserHost.view, id: tab.id,
                        isActive: tab.id == tabManager.activeTab.id)
