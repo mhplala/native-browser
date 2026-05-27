@@ -79,11 +79,10 @@ final class BrowserWindowController: NSWindowController, NSToolbarDelegate {
         guard event.modifierFlags.contains(.command) else { return event }
         switch event.charactersIgnoringModifiers?.lowercased() {
         case "l":
-            addressItem?.focusForEditing()
+            expandAddressBar()
             return nil
         case "t":
             tabManager.createTab(url: "app://newtab")
-            addressItem?.focusForEditing()
             return nil
         case "w":
             tabManager.closeTab(id: tabManager.activeTab.id)
@@ -113,7 +112,8 @@ final class BrowserWindowController: NSWindowController, NSToolbarDelegate {
         window?.toolbar = toolbar
     }
 
-    // Layout: [←][→][↻]  flex  [pills…][address]  flex  [+][⋯]
+    // Default layout: [←][→][↻]  flex  [address]  flex  [+][⋯]
+    // At runtime reconcileToolbar inserts pills to the left of address / active-pill.
     func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
         [Item.back, Item.forward, Item.reload,
          .flexibleSpace,
@@ -128,7 +128,8 @@ final class BrowserWindowController: NSWindowController, NSToolbarDelegate {
             Item.back, Item.forward, Item.reload,
             Item.address, Item.newTab, Item.menu
         ]
-        for tab in tabManager.tabs where tab.id != tabManager.activeTab.id {
+        // All tabs may appear as pills (including active tab when collapsed)
+        for tab in tabManager.tabs {
             ids.append(pillIdentifier(for: tab.id))
         }
         return ids
@@ -142,8 +143,16 @@ final class BrowserWindowController: NSWindowController, NSToolbarDelegate {
             guard let uuid = UUID(uuidString: uuidStr),
                   let tab = tabManager.tabs.first(where: { $0.id == uuid }) else { return nil }
             let item = TabPillItem(itemIdentifier: itemIdentifier, tab: tab)
-            item.onActivate = { [weak self] in self?.tabManager.activateTab(id: uuid) }
-            item.onClose    = { [weak self] in self?.tabManager.closeTab(id: uuid) }
+            item.onActivate = { [weak self] in
+                guard let self else { return }
+                if self.tabManager.activeTab.id == uuid {
+                    // Tap active pill → expand address bar
+                    self.expandAddressBar()
+                } else {
+                    self.tabManager.activateTab(id: uuid)
+                }
+            }
+            item.onClose = { [weak self] in self?.tabManager.closeTab(id: uuid) }
             return item
         }
         switch itemIdentifier {
@@ -280,18 +289,49 @@ final class BrowserWindowController: NSWindowController, NSToolbarDelegate {
         syncTabViewVisibility()
         apply(tabManager.activeTab.state)
         reconcileToolbar()
+        // Focus address bar if the newly active tab is in expanded state
+        if tabManager.activeTab.isAddressExpanded {
+            DispatchQueue.main.async { [weak self] in self?.addressItem?.focusForEditing() }
+        }
     }
 
     private func handleTabStateChanged(id: UUID) {
+        guard let tab = tabManager.tabs.first(where: { $0.id == id }) else { return }
+
         if id == tabManager.activeTab.id {
-            apply(tabManager.activeTab.state)
+            apply(tab.state)
+
+            // Auto-collapse: genuine loading→loaded transition on a real URL.
+            // wasLoading guards against re-collapsing when the user manually expands
+            // with Cmd+L while a page is already loaded.
+            if tab.wasLoading && !tab.state.isLoading,
+               tab.isAddressExpanded,
+               addressItem?.currentEditor() == nil,
+               !tab.state.displayURL.hasPrefix("app://"),
+               !tab.state.displayURL.isEmpty {
+                tabManager.setAddressExpanded(false, for: id)
+                // setAddressExpanded → onTabStateChanged → back into this method,
+                // which will run reconcileToolbar on the next call.
+                return
+            }
+
+            reconcileToolbar()
         } else {
+            // Update existing inactive pill in-place
             guard let toolbar = window?.toolbar else { return }
             let pillID = pillIdentifier(for: id)
-            if let item = toolbar.items.first(where: { $0.itemIdentifier == pillID }) as? TabPillItem,
-               let tab = tabManager.tabs.first(where: { $0.id == id }) {
+            if let item = toolbar.items.first(where: { $0.itemIdentifier == pillID }) as? TabPillItem {
                 item.configure(with: tab)
             }
+        }
+    }
+
+    // MARK: - Address bar expand / collapse
+
+    private func expandAddressBar() {
+        tabManager.setAddressExpanded(true, for: tabManager.activeTab.id)
+        DispatchQueue.main.async { [weak self] in
+            self?.addressItem?.focusForEditing()
         }
     }
 
@@ -302,20 +342,79 @@ final class BrowserWindowController: NSWindowController, NSToolbarDelegate {
         for (id, view) in tabViews { view.isHidden = (id != activeID) }
     }
 
+    /// Reconcile toolbar pills and address bar to match current tab state.
+    ///
+    /// When the active tab is **expanded** (new tab / Cmd+L):
+    ///   `... flex  [inactive pills…] [address bar]  flex ...`
+    ///
+    /// When the active tab is **collapsed** (page loaded):
+    ///   `... flex  [inactive pills…] [active pill]  flex ...`
     private func reconcileToolbar() {
         guard let toolbar = window?.toolbar else { return }
-        // Remove all existing tab pill items
-        let toRemove = toolbar.items.indices.filter {
-            toolbar.items[$0].itemIdentifier.rawValue.hasPrefix("tab-")
-        }.reversed()
-        for i in toRemove { toolbar.removeItem(at: i) }
-        // Re-insert inactive tabs immediately before address bar
-        let inactive = tabManager.tabs.filter { $0.id != tabManager.activeTab.id }
-        guard var idx = toolbar.items.firstIndex(where: { $0.itemIdentifier == Item.address }) else { return }
-        for tab in inactive {
-            toolbar.insertItem(withItemIdentifier: pillIdentifier(for: tab.id), at: idx)
-            idx += 1
+
+        let activeTab = tabManager.activeTab
+        let isExpanded = activeTab.isAddressExpanded
+
+        // ── Step 1: remove all existing tab pills ──────────────────────────
+        let pillIndices = toolbar.items.enumerated()
+            .filter { $0.element.itemIdentifier.rawValue.hasPrefix("tab-") }
+            .map { $0.offset }
+            .reversed()
+        for i in pillIndices { toolbar.removeItem(at: i) }
+
+        // ── Step 2: sync address bar presence ──────────────────────────────
+        let hasAddress = toolbar.items.contains { $0.itemIdentifier == Item.address }
+        if isExpanded && !hasAddress {
+            // Re-insert address bar just before the right-side flex space
+            // (the flex space immediately before Item.newTab).
+            let insertAt = rightFlexIndex(in: toolbar)
+            toolbar.insertItem(withItemIdentifier: Item.address, at: insertAt)
+            // Re-cache the reference (NSToolbar creates a new item object)
+            if let item = toolbar.items.first(where: { $0.itemIdentifier == Item.address }) as? AddressToolbarItem {
+                addressItem = item
+            }
+        } else if !isExpanded && hasAddress {
+            if let idx = toolbar.items.firstIndex(where: { $0.itemIdentifier == Item.address }) {
+                toolbar.removeItem(at: idx)
+            }
         }
+
+        // ── Step 3: compute insertion point ────────────────────────────────
+        // Expanded: insert pills immediately before the address bar.
+        // Collapsed: insert pills (including active) before the right flex space.
+        var insertIdx: Int
+        if isExpanded {
+            guard let addrIdx = toolbar.items.firstIndex(where: { $0.itemIdentifier == Item.address })
+            else { return }
+            insertIdx = addrIdx
+        } else {
+            insertIdx = rightFlexIndex(in: toolbar)
+        }
+
+        // ── Step 4: inactive tabs as pills ─────────────────────────────────
+        let inactiveTabs = tabManager.tabs.filter { $0.id != activeTab.id }
+        for tab in inactiveTabs {
+            toolbar.insertItem(withItemIdentifier: pillIdentifier(for: tab.id), at: insertIdx)
+            insertIdx += 1
+        }
+
+        // ── Step 5: active tab pill when collapsed ─────────────────────────
+        if !isExpanded {
+            toolbar.insertItem(withItemIdentifier: pillIdentifier(for: activeTab.id), at: insertIdx)
+            // Keep address item text in sync so next expand shows current URL
+            addressItem?.stringValue = activeTab.state.displayURL
+        }
+    }
+
+    /// Index of the flexible space that sits immediately before Item.newTab.
+    /// Falls back to the position of Item.newTab itself if no flex space precedes it.
+    private func rightFlexIndex(in toolbar: NSToolbar) -> Int {
+        guard let newTabIdx = toolbar.items.firstIndex(where: { $0.itemIdentifier == Item.newTab })
+        else { return toolbar.items.count }
+        if newTabIdx > 0, toolbar.items[newTabIdx - 1].itemIdentifier == .flexibleSpace {
+            return newTabIdx - 1
+        }
+        return newTabIdx
     }
 
     private func pillIdentifier(for tabID: UUID) -> NSToolbarItem.Identifier {
@@ -346,7 +445,6 @@ final class BrowserWindowController: NSWindowController, NSToolbarDelegate {
     }
     @objc private func openNewTab() {
         tabManager.createTab(url: "app://newtab")
-        addressItem?.focusForEditing()
     }
     @objc private func showAbout() {
         let a = NSAlert()

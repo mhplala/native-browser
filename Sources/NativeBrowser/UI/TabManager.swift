@@ -6,6 +6,12 @@ struct TabItem: Identifiable {
     var state: BrowserState
     var favicon: NSImage?
     var faviconURL: String?
+    /// Whether the address bar is currently expanded for this tab.
+    /// New tabs start expanded so the user can type a URL immediately.
+    var isAddressExpanded: Bool = true
+    /// Tracks the loading state from the previous update, used to detect
+    /// the loading→loaded transition for auto-collapse.
+    var wasLoading: Bool = false
 }
 
 @MainActor
@@ -65,7 +71,14 @@ final class TabManager {
 
     func updateState(_ state: BrowserState, for id: UUID) {
         guard let idx = tabs.firstIndex(where: { $0.id == id }) else { return }
+        tabs[idx].wasLoading = tabs[idx].state.isLoading   // snapshot before overwrite
         tabs[idx].state = state
+        onTabStateChanged?(id)
+    }
+
+    func setAddressExpanded(_ expanded: Bool, for id: UUID) {
+        guard let idx = tabs.firstIndex(where: { $0.id == id }) else { return }
+        tabs[idx].isAddressExpanded = expanded
         onTabStateChanged?(id)
     }
 
