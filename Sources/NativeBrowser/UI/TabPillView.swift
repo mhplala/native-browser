@@ -57,9 +57,16 @@ final class TabPillView: NSView {
 
     // MARK: - Rubber-band spring animation on first appearance
 
+    /// Guard so the spring fires once per pill lifetime. AppKit can call
+    /// viewDidMoveToWindow again during fullscreen transitions or toolbar
+    /// reflow, and replaying the scale-from-0.72 animation each time made
+    /// the pill text look like it was shrinking mid-fullscreen-animation.
+    private var didPlayAppearAnimation = false
+
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
-        guard window != nil else { return }
+        guard window != nil, !didPlayAppearAnimation else { return }
+        didPlayAppearAnimation = true
         let spring = CASpringAnimation(keyPath: "transform.scale")
         spring.fromValue     = 0.72
         spring.toValue       = 1.0
