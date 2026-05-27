@@ -633,6 +633,11 @@ private:
     windowInfo.SetAsWindowless((__bridge CefWindowHandle)_view);
 
     CefBrowserSettings browserSettings;
+    // Match ProMotion 120Hz. CEF defaults to 30 fps for OSR; the user-
+    // visible symptom of leaving it there is choppy scroll on
+    // ProMotion-capable displays. CALayer compositing on macOS will
+    // present at the panel's actual refresh rate up to this ceiling.
+    browserSettings.windowless_frame_rate = 120;
     CefString cefURL;
     cefURL.FromString(StdStringFromNSString(url));
     NSLog(@"NativeBrowserCEF CreateBrowser requested for %@", url);
