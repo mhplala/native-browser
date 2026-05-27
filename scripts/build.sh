@@ -105,14 +105,18 @@ if [[ "$WITH_CEF" == "1" ]]; then
     # Clone the helper binary under the variant-specific name. Hardlinking
     # would also work, but a copy is simpler to sign independently.
     cp "$HELPER_MACOS/NativeBrowser Helper" "$VARIANT_MACOS/$VARIANT_EXEC"
-    # Variant Info.plist: same template as the main helper, with adjusted
-    # CFBundleIdentifier / CFBundleExecutable / CFBundleName so CEF's
-    # subprocess-path resolution picks the right bundle for each process
-    # type.
-    sed \
-      -e "s|<string>NativeBrowser Helper</string>|<string>${VARIANT_EXEC}</string>|g" \
-      -e "s|dev.steve.nativebrowser.helper|dev.steve.nativebrowser.helper.${VARIANT_ID_SUFFIX}|g" \
-      "$ROOT_DIR/Resources/HelperInfo.plist" > "$VARIANT_CONTENTS/Info.plist"
+    # Variant Info.plist: copy the template, then surgically rewrite the
+    # three bundle-identity keys with PlistBuddy. Using PlistBuddy instead
+    # of sed because the template + this rewrite live in different files
+    # and would otherwise drift any time someone adds a key whose value
+    # happens to be the literal string "NativeBrowser Helper".
+    cp "$ROOT_DIR/Resources/HelperInfo.plist" "$VARIANT_CONTENTS/Info.plist"
+    /usr/libexec/PlistBuddy \
+      -c "Set :CFBundleDisplayName ${VARIANT_EXEC}" \
+      -c "Set :CFBundleExecutable ${VARIANT_EXEC}" \
+      -c "Set :CFBundleName ${VARIANT_EXEC}" \
+      -c "Set :CFBundleIdentifier dev.steve.nativebrowser.helper.${VARIANT_ID_SUFFIX}" \
+      "$VARIANT_CONTENTS/Info.plist"
     printf "APPL????" > "$VARIANT_CONTENTS/PkgInfo"
     codesign --force --sign - \
       --entitlements "$ROOT_DIR/Resources/Helper.entitlements" \
