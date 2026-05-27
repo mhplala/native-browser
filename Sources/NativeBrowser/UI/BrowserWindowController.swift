@@ -35,7 +35,7 @@ final class BrowserWindowController: NSWindowController, NSToolbarDelegate, NSWi
     init(tabManager: TabManager) {
         self.tabManager = tabManager
 
-        let window = NSWindow(
+        let window = BrowserWindow(
             contentRect: NSRect(x: 0, y: 0, width: 1180, height: 760),
             styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
             backing: .buffered,
@@ -61,6 +61,15 @@ final class BrowserWindowController: NSWindowController, NSToolbarDelegate, NSWi
         // NSWindowController is NOT automatically the window's delegate —
         // set it explicitly so windowShouldClose(_:) actually fires.
         window.delegate = self
+        // BrowserWindow.performKeyEquivalent → these closures. Catches
+        // Cmd+W/Cmd+T before any subview (including CEF) gets a chance.
+        window.onCloseTab = { [weak self] in
+            guard let self else { return }
+            self.tabManager.closeTab(id: self.tabManager.activeTab.id)
+        }
+        window.onNewTab = { [weak self] in
+            self?.tabManager.createTab(url: "app://newtab")
+        }
         configureToolbar()
         configureContent()
         bindTabManager()
