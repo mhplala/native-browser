@@ -7,6 +7,9 @@ import AppKit
 // would eat mouseDown before the button ever sees it. Instead TabPillView
 // owns the mouse handling directly, and hitTest redirects non-interactive
 // subview hits back to self so the button below them never intercepts.
+//
+// No background fill on rest, hover, or press — clicks are silent visually,
+// hover only reveals the × close button.
 // ---------------------------------------------------------------------------
 @MainActor
 final class TabPillView: NSView {
@@ -22,20 +25,14 @@ final class TabPillView: NSView {
     private let titleLabel   = NSTextField(labelWithString: "")
     private let closeButton  = NSButton()
 
-    // MARK: - Visual-feedback layer
-    private let bgLayer = CALayer()
-
-    // MARK: - Hover / press state
     private var trackingArea: NSTrackingArea?
-    private var isHovered = false
-    private var isPressed = false
 
     // MARK: - Init
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
         focusRingType = .none
-        setupBgLayer()
+        wantsLayer = true
         setupSubviews()
         updateTrackingArea()
     }
@@ -74,33 +71,6 @@ final class TabPillView: NSView {
         layer?.add(spring, forKey: "pillAppear")
     }
 
-    // MARK: - Background layer
-
-    private func setupBgLayer() {
-        wantsLayer = true
-        bgLayer.cornerRadius   = 7
-        bgLayer.masksToBounds  = true
-        bgLayer.backgroundColor = NSColor.clear.cgColor
-        layer?.addSublayer(bgLayer)
-    }
-
-    override func layout() {
-        super.layout()
-        bgLayer.frame = bounds.insetBy(dx: 2, dy: 3)
-    }
-
-    private func applyBackground() {
-        // Hover shows nothing on the pill itself — only the × button appears.
-        // Press still flashes a very subtle dim so the click is felt.
-        let isDark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-        let alpha: CGFloat = isPressed ? (isDark ? 0.14 : 0.08) : 0
-
-        CATransaction.begin()
-        CATransaction.setAnimationDuration(isPressed ? 0.0 : 0.10)
-        bgLayer.backgroundColor = NSColor.labelColor.withAlphaComponent(alpha).cgColor
-        CATransaction.commit()
-    }
-
     // MARK: - Hit-test: redirect label/icon hits to self (keep close button's own area)
 
     override func hitTest(_ point: NSPoint) -> NSView? {
@@ -116,14 +86,9 @@ final class TabPillView: NSView {
 
     override var acceptsFirstResponder: Bool { false }
 
-    override func mouseDown(with event: NSEvent) {
-        isPressed = true
-        applyBackground()
-    }
+    override func mouseDown(with event: NSEvent) { /* swallow press */ }
 
     override func mouseUp(with event: NSEvent) {
-        isPressed = false
-        applyBackground()
         let loc = convert(event.locationInWindow, from: nil)
         if bounds.contains(loc) { onActivate?() }
     }
@@ -132,15 +97,10 @@ final class TabPillView: NSView {
     override func mouseDragged(with event: NSEvent) {}
 
     override func mouseEntered(with event: NSEvent) {
-        isHovered = true
-        applyBackground()
         closeButton.isHidden = false
     }
 
     override func mouseExited(with event: NSEvent) {
-        isHovered = false
-        isPressed = false
-        applyBackground()
         closeButton.isHidden = true
     }
 
