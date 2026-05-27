@@ -3,6 +3,8 @@ import AppKit
 @MainActor
 final class BrowserAppDelegate: NSObject, NSApplicationDelegate {
     private var windowController: BrowserWindowController?
+    private var historyStore: HistoryStore?
+    private var suggestionsService: SuggestionsService?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let initialURL = "app://newtab"
@@ -16,10 +18,33 @@ final class BrowserAppDelegate: NSObject, NSApplicationDelegate {
         browserHost = EmptyBrowserHost(initialURL: initialURL)
         #endif
 
-        let controller = BrowserWindowController(browserHost: browserHost)
+        let controller = BrowserWindowController(
+            browserHost: browserHost,
+            suggestionsService: ensureSuggestions()
+        )
         windowController = controller
         controller.showWindow(nil)
         NSApp.activate(ignoringOtherApps: true)
+    }
+
+    @MainActor
+    private func ensureSuggestions() -> SuggestionsService? {
+        if let s = suggestionsService { return s }
+        do {
+            let appSupport = try FileManager.default.url(
+                for: .applicationSupportDirectory, in: .userDomainMask,
+                appropriateFor: nil, create: true
+            )
+            let dbURL = appSupport.appendingPathComponent("NativeBrowser/history.sqlite")
+            let store = try HistoryStore(path: dbURL)
+            let svc = SuggestionsService(history: HistorySource(store: store), ddg: DDGSource())
+            historyStore = store
+            suggestionsService = svc
+            return svc
+        } catch {
+            NSLog("NativeBrowser: failed to open history DB: \(error). Suggestions disabled.")
+            return nil
+        }
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {

@@ -3,6 +3,8 @@ import AppKit
 @MainActor
 final class BrowserWindowController: NSWindowController, NSToolbarDelegate {
     private let browserHost: BrowserHosting
+    private let suggestionsService: SuggestionsService?
+    private var suggestionsPopover: SuggestionsPopover?
     private let toolbarIdentifier = NSToolbar.Identifier("NativeBrowserMainToolbar")
 
     private enum Item {
@@ -22,8 +24,9 @@ final class BrowserWindowController: NSWindowController, NSToolbarDelegate {
     private var menuButton: NSButton!
     private var keyMonitor: Any?
 
-    init(browserHost: BrowserHosting) {
+    init(browserHost: BrowserHosting, suggestionsService: SuggestionsService?) {
         self.browserHost = browserHost
+        self.suggestionsService = suggestionsService
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 1180, height: 760),
             styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
@@ -113,6 +116,15 @@ final class BrowserWindowController: NSWindowController, NSToolbarDelegate {
         field.onSubmit = { [weak self] text in
             guard let url = URLNormalizer.normalize(text) else { return }
             self?.browserHost.load(url)
+        }
+        if let svc = suggestionsService {
+            let popover = SuggestionsPopover()
+            popover.onSelect = { [weak self] s in
+                self?.browserHost.load(s.navigationURL)
+            }
+            field.suggestionsService = svc
+            field.popover = popover
+            suggestionsPopover = popover
         }
         addressField = field
         item.view = field
