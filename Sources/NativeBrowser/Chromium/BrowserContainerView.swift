@@ -23,4 +23,12 @@ final class BrowserContainerView: NSView {
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { nil }
+
+    /// CEF's `SetAsChild` needs the parent NSView to be in a real window
+    /// (so it can create the GPU surface). The bridge defers
+    /// `createBrowser` until we're parented; ping it here.
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        bridge?.containerViewDidMoveToWindow()
+    }
 }

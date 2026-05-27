@@ -190,6 +190,7 @@ if [[ "$WITH_CEF" == "1" ]]; then
     "$ROOT_DIR/Sources/NativeBrowser/Chromium/BrowserHosting.swift" \
     "$ROOT_DIR/Sources/NativeBrowser/Chromium/EmptyBrowserHost.swift" \
     "$ROOT_DIR/Sources/NativeBrowser/Chromium/OSRRenderingView.swift" \
+    "$ROOT_DIR/Sources/NativeBrowser/Chromium/BrowserContainerView.swift" \
     "$CHROMIUM_HOST" \
     "$ROOT_DIR/Sources/NativeBrowser/UI/"*.swift \
     "$ROOT_DIR/Sources/NativeBrowser/App/"*.swift \

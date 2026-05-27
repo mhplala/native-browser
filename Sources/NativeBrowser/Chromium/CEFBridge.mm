@@ -276,7 +276,7 @@ static CefRefPtr<NativeBrowserCEFApp> NativeBrowserCEFAppInstance;
     // composing into an NSView, which is the only viable path on macOS for a
     // Swift/AppKit host (cross-process NSView embedding is forbidden — see
     // docs/superpowers/specs/2026-05-26-cef-osr-migration-design.md).
-    settings.windowless_rendering_enabled = true;
+    // Child-window mode is CEF's default — no windowless flag needed.
     settings.log_severity = LOGSEVERITY_WARNING;
     // Leave browser_subprocess_path empty so CEF uses its built-in default
     // ("Contents/Frameworks/<App> Helper.app/Contents/MacOS/<App> Helper").
@@ -337,10 +337,11 @@ static CefRefPtr<NativeBrowserCEFApp> NativeBrowserCEFAppInstance;
 @end
 
 @implementation CEFBrowserBridge {
-    // Runtime class is OSRRenderingView (Swift). Typed through the Obj-C
-    // OSRRenderingViewProtocol so this translation unit doesn't need to
-    // import the generated Swift header but still gets a stable contract.
-    NSView<OSRRenderingViewProtocol> *_view;
+    // Child-window mode: BrowserContainerView hosts CEF's native NSView
+    // subview. Typed as plain NSView here so this translation unit doesn't
+    // import Swift generated headers; BrowserContainerView is set on _view
+    // by -initWithInitialURL: below.
+    NSView *_view;
     CefRefPtr<NativeBrowserClient> _client;
     CefRefPtr<CefBrowser> _browser;
     NSString *_pendingURL;
@@ -354,11 +355,12 @@ static CefRefPtr<NativeBrowserCEFApp> NativeBrowserCEFAppInstance;
         return nil;
     }
 
-    Class osrViewClass = NSClassFromString(@"OSRRenderingView");
-    NSAssert(osrViewClass != Nil, @"OSRRenderingView Obj-C class not found — did @objc(OSRRenderingView) get dropped?");
-    _view = [[osrViewClass alloc] initWithFrame:NSMakeRect(0, 0, 1180, 694)];
-    _view.bridge = self;
-    _view.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+    Class containerClass = NSClassFromString(@"BrowserContainerView");
+    NSAssert(containerClass != Nil, @"BrowserContainerView Obj-C class not found — did @objc(BrowserContainerView) get dropped?");
+    NSView *container = [[containerClass alloc] initWithFrame:NSMakeRect(0, 0, 1180, 694)];
+    [container setValue:self forKey:@"bridge"];
+    container.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+    _view = container;
     _client = new NativeBrowserClient(self);
     _pendingURL = [initialURL copy];
 
@@ -381,19 +383,19 @@ static CefRefPtr<NativeBrowserCEFApp> NativeBrowserCEFAppInstance;
 
 - (void)createBrowserWithURL:(NSString *)url {
     CefWindowInfo windowInfo;
-    // OSR: CEF paints into a buffer we receive via OnPaint. Pass our host
-    // NSView as parent_view — cefclient's browser_window_osr_mac.mm:1462
-    // does this even in OSR mode (the view is the focus / screen-positioning
-    // anchor for Chromium). Passing nullptr causes the renderer subprocess
-    // never to spawn. SetAsWindowless implicitly sets runtime_style to Alloy.
-    windowInfo.SetAsWindowless((__bridge CefWindowHandle)_view);
+    // Child-window mode: CEF creates a native NSView subview inside our
+    // BrowserContainerView and Chromium handles all rendering / input /
+    // focus directly. Eliminates the OSR pipeline (which capped at
+    // ~30-50fps on complex pages). See
+    // docs/superpowers/specs/2026-05-27-child-window-osr-migration-design.md.
+    NSRect bounds = _view.bounds;
+    CefRect cefBounds(0, 0,
+                      static_cast<int>(NSWidth(bounds)),
+                      static_cast<int>(NSHeight(bounds)));
+    windowInfo.SetAsChild((__bridge CefWindowHandle)_view, cefBounds);
 
     CefBrowserSettings browserSettings;
-    // Match ProMotion 120Hz. CEF defaults to 30 fps for OSR; the user-
-    // visible symptom of leaving it there is choppy scroll on
-    // ProMotion-capable displays. CALayer compositing on macOS will
-    // present at the panel's actual refresh rate up to this ceiling.
-    browserSettings.windowless_frame_rate = 120;
+    // No windowless_frame_rate — Chromium uses display vsync natively.
     CefString cefURL;
     cefURL.FromString(StdStringFromNSString(url));
     NSLog(@"NativeBrowserCEF CreateBrowser requested for %@", url);
@@ -440,12 +442,9 @@ static CefRefPtr<NativeBrowserCEFApp> NativeBrowserCEFAppInstance;
     }
     _browser = browser;
 
-    // Drive the first frame. In OSR there is no host NSView to keep in sync
-    // (GetWindowHandle is null in windowless mode), so the only thing we
-    // need to do after attach is announce visibility + focus + initial size.
-    _browser->GetHost()->WasResized();
-    _browser->GetHost()->WasHidden(false);
-    _browser->GetHost()->SetFocus(true);
+    // Child-window mode: WasResized / WasHidden / SetFocus are handled by
+    // Chromium internally through its native NSView subview. No bridge
+    // plumbing needed.
 
     if (_closing && _browser) {
         _browser->GetHost()->CloseBrowser(true);
