@@ -10,6 +10,9 @@ final class ChromiumBrowserHost: NSObject, BrowserHosting, CEFBrowserBridgeDeleg
     /// Delivers a resized 16×16 favicon image (or nil on fetch failure) + source URL.
     /// Wired by TabManager.createTab to update the tab's pill icon.
     var faviconDidUpdate: (@MainActor (NSImage?, String) -> Void)?
+    /// Called when a popup/target="_blank" should open in a new tab.
+    /// Wired by TabManager.createTab.
+    var openInNewTab: (@MainActor (String) -> Void)?
 
     private let bridge: CEFBrowserBridge
     private let historyStore: HistoryStore?
@@ -150,6 +153,12 @@ final class ChromiumBrowserHost: NSObject, BrowserHosting, CEFBrowserBridgeDeleg
         Task { @MainActor [weak self] in
             guard let self, let url = URL(string: faviconURL) else { return }
             await self.fetchAndDeliverFavicon(from: url, originalURL: faviconURL)
+        }
+    }
+
+    nonisolated func browserBridgeDidRequestNewTab(withURL url: String) {
+        Task { @MainActor [weak self] in
+            self?.openInNewTab?(url)
         }
     }
 

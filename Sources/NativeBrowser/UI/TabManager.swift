@@ -38,6 +38,10 @@ final class TabManager {
         (host as? ChromiumBrowserHost)?.faviconDidUpdate = { [weak self] image, url in
             self?.updateFavicon(image, url: url, for: id)
         }
+        // Route popup/target="_blank" to a new tab
+        (host as? ChromiumBrowserHost)?.openInNewTab = { [weak self] url in
+            self?.createTab(url: url)
+        }
         tabs.append(item)
         activateInternal(index: tabs.count - 1)
         onTabsChanged?()

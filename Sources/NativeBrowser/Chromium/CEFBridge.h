@@ -12,6 +12,7 @@ NS_ASSUME_NONNULL_BEGIN
 - (void)browserBridgeDidChangeLoadingProgress:(double)progress;
 - (void)browserBridgeDidFailWithMessage:(NSString *)message failingURL:(NSString *)url;
 - (void)browserBridgeDidChangeFaviconURL:(NSString *)faviconURL;
+- (void)browserBridgeDidRequestNewTabWithURL:(NSString *)url;
 @end
 
 @protocol CEFBrowserBridgeHistorySink <NSObject>

@@ -36,18 +36,14 @@ bool NativeBrowserClient::OnBeforePopup(
     CefBrowserSettings& /*settings*/,
     CefRefPtr<CefDictionaryValue>& /*extra_info*/,
     bool* /*no_javascript_access*/) {
-    // Multi-tab support (popup -> new tab) lives in the next spec. Until
-    // then: load the URL in the current browser, suppress the popup.
-    if (!target_url.empty() && browser) {
-        std::string url = target_url.ToString();
-        CefRefPtr<CefBrowser> browserCopy = browser;
-        NativeBrowserDispatchToMain(^{
-            if (auto main = browserCopy->GetMainFrame()) {
-                main->LoadURL(url);
-            }
+    if (!target_url.empty()) {
+        NSString *url = NSStringFromCefString(target_url);
+        DispatchToBridge(^(CEFBrowserBridge *bridge) {
+            id<CEFBrowserBridgeDelegate> delegate = bridge.delegate;
+            [delegate browserBridgeDidRequestNewTabWithURL:url];
         });
     }
-    return true;  // cancel popup creation
+    return true;  // always cancel native popup creation
 }
 
 void NativeBrowserClient::OnTitleChange(CefRefPtr<CefBrowser> browser, const CefString &title) {
