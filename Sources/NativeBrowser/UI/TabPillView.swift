@@ -90,16 +90,13 @@ final class TabPillView: NSView {
     }
 
     private func applyBackground() {
+        // Hover shows nothing on the pill itself — only the × button appears.
+        // Press still flashes a very subtle dim so the click is felt.
         let isDark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-        // Rest: fully transparent — no "selected" look on an idle pill.
-        // Hover / press: subtle wash of labelColor.
-        let alpha: CGFloat
-        if isPressed       { alpha = isDark ? 0.22 : 0.14 }
-        else if isHovered  { alpha = isDark ? 0.12 : 0.07 }
-        else               { alpha = 0 }
+        let alpha: CGFloat = isPressed ? (isDark ? 0.14 : 0.08) : 0
 
         CATransaction.begin()
-        CATransaction.setAnimationDuration(isPressed ? 0.0 : 0.13)
+        CATransaction.setAnimationDuration(isPressed ? 0.0 : 0.10)
         bgLayer.backgroundColor = NSColor.labelColor.withAlphaComponent(alpha).cgColor
         CATransaction.commit()
     }
@@ -196,8 +193,11 @@ final class TabPillView: NSView {
         // close ×
         closeButton.bezelStyle    = .circular
         closeButton.isBordered    = false
-        closeButton.image         = NSImage(systemSymbolName: "xmark",
-                                            accessibilityDescription: "Close Tab")
+        let xConfig = NSImage.SymbolConfiguration(pointSize: 13, weight: .regular)
+        closeButton.image = NSImage(systemSymbolName: "xmark.circle.fill",
+                                    accessibilityDescription: "Close Tab")?
+            .withSymbolConfiguration(xConfig)
+        closeButton.contentTintColor = NSColor.secondaryLabelColor
         closeButton.imageScaling  = .scaleProportionallyDown
         closeButton.target        = self
         closeButton.action        = #selector(didClickClose)
