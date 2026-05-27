@@ -46,7 +46,13 @@ final class BrowserWindowController: NSWindowController, NSToolbarDelegate {
         )
         window.minSize = NSSize(width: 760, height: 480)
         window.title = "Native Browser"
-        if #available(macOS 11.0, *) { window.toolbarStyle = .unified }
+        if #available(macOS 11.0, *) {
+            window.toolbarStyle = .unified
+            // Kill the hairline / shadow between toolbar and content.
+            // Replaces the deprecated NSToolbar.showsBaselineSeparator path
+            // (which macOS 15 ignores).
+            window.titlebarSeparatorStyle = .none
+        }
         window.titleVisibility = .hidden
         window.titlebarAppearsTransparent = true
         window.center()
@@ -77,15 +83,12 @@ final class BrowserWindowController: NSWindowController, NSToolbarDelegate {
 
     private func handleKeyDown(_ event: NSEvent) -> NSEvent? {
         guard event.modifierFlags.contains(.command) else { return event }
+        // Cmd+T and Cmd+W are wired through the File menu (see MainMenuBuilder)
+        // so they keep working even when CEF's child view has focus. The local
+        // monitor still handles Cmd+L and Cmd+1…9.
         switch event.charactersIgnoringModifiers?.lowercased() {
         case "l":
             expandAddressBar()
-            return nil
-        case "t":
-            tabManager.createTab(url: "app://newtab")
-            return nil
-        case "w":
-            tabManager.closeTab(id: tabManager.activeTab.id)
             return nil
         default:
             if let chars = event.charactersIgnoringModifiers,
@@ -99,6 +102,16 @@ final class BrowserWindowController: NSWindowController, NSToolbarDelegate {
             }
             return event
         }
+    }
+
+    // MARK: - Menu actions (File menu)
+
+    @objc func newTabFromMenu(_ sender: Any?) {
+        tabManager.createTab(url: "app://newtab")
+    }
+
+    @objc func closeTabFromMenu(_ sender: Any?) {
+        tabManager.closeTab(id: tabManager.activeTab.id)
     }
 
     // MARK: - Toolbar setup
