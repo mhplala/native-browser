@@ -192,12 +192,24 @@ final class OSRRenderingView: NSView, @preconcurrency OSRRenderingViewProtocol {
 
     override func scrollWheel(with event: NSEvent) {
         let p = locationInFlippedView(event)
-        // macOS reports deltas in points; CEF expects pixel-ish deltas.
-        // The 40 multiplier for non-precise wheels matches cefclient.
-        let scale: CGFloat = event.hasPreciseScrollingDeltas ? 1.0 : 40.0
-        let deltaX = Int32(event.scrollingDeltaX * scale)
-        let deltaY = Int32(event.scrollingDeltaY * scale)
-        bridge?.sendMouseWheel(at: p, deltaX: deltaX, deltaY: deltaY)
+        let (dx, dy) = Self.cefWheelDelta(
+            scrollingDeltaX: event.scrollingDeltaX,
+            scrollingDeltaY: event.scrollingDeltaY,
+            hasPreciseScrollingDeltas: event.hasPreciseScrollingDeltas
+        )
+        bridge?.sendMouseWheel(at: p, deltaX: dx, deltaY: dy)
+    }
+
+    /// macOS reports scroll deltas in points; CEF expects pixel-ish integer
+    /// deltas. Precise (trackpad) deltas pass through 1:1; coarse (mouse
+    /// wheel) deltas are multiplied by 40 to match cefclient's behavior.
+    /// `nonisolated` so the unit test can pin the contract without
+    /// constructing an NSEvent or hopping to the main actor.
+    nonisolated static func cefWheelDelta(scrollingDeltaX: CGFloat,
+                                          scrollingDeltaY: CGFloat,
+                                          hasPreciseScrollingDeltas: Bool) -> (Int32, Int32) {
+        let scale: CGFloat = hasPreciseScrollingDeltas ? 1.0 : 40.0
+        return (Int32(scrollingDeltaX * scale), Int32(scrollingDeltaY * scale))
     }
 
     // MARK: - Keyboard input forwarding
@@ -206,7 +218,7 @@ final class OSRRenderingView: NSView, @preconcurrency OSRRenderingViewProtocol {
     /// for MVP; everything else falls through to the raw native code
     /// (Chromium often handles it via native_key_code anyway).
     /// Reference: ui/events/keycodes/keyboard_codes.h.
-    private func windowsKeyCode(from event: NSEvent) -> Int32 {
+    internal func windowsKeyCode(from event: NSEvent) -> Int32 {
         switch event.keyCode {
         case 0x33: return 0x08    // VKEY_BACK (delete/backspace)
         case 0x30: return 0x09    // VKEY_TAB
