@@ -78,6 +78,14 @@ typedef NS_ENUM(NSInteger, CEFKeyEventKind) {
 /// hands the payload off to the OSRRenderingView for blitting.
 - (void)deliverPaintBuffer:(NSData *)payload width:(int)width height:(int)height;
 
+/// Notify Chromium that the windowless browser's focus state changed —
+/// driven by OSRRenderingView.becomeFirstResponder / resignFirstResponder
+/// and by window key-state transitions. Without this, the caret in a
+/// focused <input> never blinks because Chromium's RenderWidgetHost
+/// stays in its initial "unfocused" state after the address bar steals
+/// first responder once.
+- (void)notifyFocusChanged:(BOOL)focused;
+
 /// Mouse input forwarding. Coordinates are view-local in DIP. The
 /// OSRRenderingView is flipped (top-left origin), matching CEF.
 /// `button` values: 0 = left, 1 = middle, 2 = right

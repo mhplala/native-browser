@@ -476,6 +476,15 @@ static CefRefPtr<NativeBrowserCEFApp> NativeBrowserCEFAppInstance;
     _browser->GetHost()->WasResized();
 }
 
+- (void)notifyFocusChanged:(BOOL)focused {
+    if (!_browser) { return; }
+    // Chromium's RenderWidgetHost drives the input caret's blink-on/off
+    // animation from this signal. Without it, focusing an <input> after
+    // the page has lost focus once (e.g. user clicked the address bar)
+    // leaves the caret invisible even though typing still works.
+    _browser->GetHost()->SetFocus(focused ? true : false);
+}
+
 - (void)deliverPaintBuffer:(NSData *)payload width:(int)width height:(int)height {
     if (payload.length == 0 || width <= 0 || height <= 0) {
         return;

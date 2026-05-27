@@ -43,6 +43,7 @@
 - (void)didChangeBackingScale {}
 - (void)didResize {}
 - (void)deliverPaintBuffer:(NSData *)payload width:(int)width height:(int)height {}
+- (void)notifyFocusChanged:(BOOL)focused {}
 - (void)sendMouseMoveTo:(CGPoint)point modifiers:(uint32_t)modifiers leaving:(BOOL)leaving {}
 - (void)sendMouseClickAt:(CGPoint)point
                   button:(int)button
