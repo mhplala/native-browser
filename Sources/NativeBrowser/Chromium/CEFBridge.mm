@@ -130,20 +130,14 @@ public:
             command_line->AppendSwitchWithValue("lang", "en-US");
         }
 
-        // OSR-mode switches. Only meaningful on the main (browser) process,
-        // but propagated to children by Chromium automatically.
-        // Match cefclient's client_app_browser.cc:52-61: without
-        // --disable-gpu + --disable-gpu-compositing, the renderer subprocess
-        // is never spawned because there is no compositor target to bind to.
-        // Shared-texture mode would be the alternative; we don't use it.
-        if (process_type.empty()) {
-            if (!command_line->HasSwitch("disable-gpu")) {
-                command_line->AppendSwitch("disable-gpu");
-            }
-            if (!command_line->HasSwitch("disable-gpu-compositing")) {
-                command_line->AppendSwitch("disable-gpu-compositing");
-            }
-        }
+        // (Historical note: --disable-gpu + --disable-gpu-compositing used
+        // to be appended here as a workaround for OSR mode, which had no
+        // compositor target to bind to. We migrated to child-window mode
+        // on 2026-05-27 — Chromium creates its own NSView subview and uses
+        // the native macOS compositor with display vsync, so the GPU
+        // process and GPU compositor are required for HW-accelerated CSS,
+        // canvas, video and WebGL. Leaving the flags off restores 60/120Hz
+        // animations.)
 
         // Chromium otherwise tries to read/write OS Keychain entries for
         // cookie / OSCrypt encryption keys, which prompts the user on
@@ -272,11 +266,10 @@ static CefRefPtr<NativeBrowserCEFApp> NativeBrowserCEFAppInstance;
     // CEF and AppKit pumping. External pumping appears to leave the renderer
     // launcher task indefinitely deferred on macOS in CEF 148.
     settings.external_message_pump = false;
-    // OSR mode: Chromium will paint into a host-provided buffer rather than
-    // composing into an NSView, which is the only viable path on macOS for a
-    // Swift/AppKit host (cross-process NSView embedding is forbidden — see
-    // docs/superpowers/specs/2026-05-26-cef-osr-migration-design.md).
-    // Child-window mode is CEF's default — no windowless flag needed.
+    // Child-window mode (CEF default — no windowless flag needed): CEF
+    // creates a native NSView subview inside our BrowserContainerView and
+    // Chromium handles rendering / input / focus directly. See
+    // docs/superpowers/specs/2026-05-27-child-window-osr-migration-design.md.
     settings.log_severity = LOGSEVERITY_WARNING;
     // Leave browser_subprocess_path empty so CEF uses its built-in default
     // ("Contents/Frameworks/<App> Helper.app/Contents/MacOS/<App> Helper").
@@ -423,9 +416,11 @@ static CefRefPtr<NativeBrowserCEFApp> NativeBrowserCEFAppInstance;
         return;
     }
 
-    // OSR doesn't need a sized parent view at creation; CefRenderHandler
-    // reports the viewport via GetViewRect on demand. We still need the view
-    // to be inside a window so the eventual paint has something to draw on.
+    // Child-window mode needs the parent view inside a real NSWindow before
+    // CreateBrowser — that's what gives Chromium an NSView handle (and GPU
+    // surface) to attach its child to. The bounds we pass at creation also
+    // matter (a 0-height container leaves the CEF subview misplaced —
+    // see the layout()-forces-bounds workaround in BrowserContainerView).
 
     NSString *url = [_pendingURL copy];
     _pendingURL = nil;
