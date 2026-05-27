@@ -390,66 +390,58 @@ final class BrowserWindowController: NSWindowController, NSToolbarDelegate {
         for (id, view) in tabViews { view.isHidden = (id != activeID) }
     }
 
-    /// Reconcile toolbar pills and address bar to match current tab state.
+    /// Reconcile the toolbar so that tabs occupy positions in **creation
+    /// order**. The active tab keeps its slot — it just renders differently
+    /// (address bar when expanded, active pill when collapsed) instead of
+    /// jumping to the end of the row when activated.
     ///
-    /// When the active tab is **expanded** (new tab / Cmd+L):
-    ///   `... flex  [inactive pills…] [address bar]  flex ...`
-    ///
-    /// When the active tab is **collapsed** (page loaded):
-    ///   `... flex  [inactive pills…] [active pill]  flex ...`
+    /// Tabs `[A, B, C]`, active = `B`, expanded:
+    ///     `… flex  [A pill] [address bar (B)] [C pill]  flex …`
+    /// Tabs `[A, B, C]`, active = `B`, collapsed:
+    ///     `… flex  [A pill] [B active pill] [C pill]  flex …`
     private func reconcileToolbar() {
         guard let toolbar = window?.toolbar else { return }
 
-        let activeTab = tabManager.activeTab
+        let activeIdx  = tabManager.activeIndex
+        let activeTab  = tabManager.activeTab
         let isExpanded = activeTab.isAddressExpanded
+        let allTabs    = tabManager.tabs
 
-        // ── Step 1: remove all existing tab pills ──────────────────────────
-        let pillIndices = toolbar.items.enumerated()
-            .filter { $0.element.itemIdentifier.rawValue.hasPrefix("tab-") }
+        // ── Step 1: remove every dynamic item (pills + address bar) ────────
+        // We re-insert them in the right slots below. Removing the address
+        // bar is OK because its closures reference tabManager.activeTab,
+        // which resolves at tap time, and we re-cache the reference after
+        // re-insertion.
+        let removable = toolbar.items.enumerated()
+            .filter { e in
+                e.element.itemIdentifier.rawValue.hasPrefix("tab-") ||
+                e.element.itemIdentifier == Item.address
+            }
             .map { $0.offset }
             .reversed()
-        for i in pillIndices { toolbar.removeItem(at: i) }
+        for i in removable { toolbar.removeItem(at: i) }
 
-        // ── Step 2: sync address bar presence ──────────────────────────────
-        let hasAddress = toolbar.items.contains { $0.itemIdentifier == Item.address }
-        if isExpanded && !hasAddress {
-            // Re-insert address bar just before the right-side flex space
-            // (the flex space immediately before Item.newTab).
-            let insertAt = rightFlexIndex(in: toolbar)
-            toolbar.insertItem(withItemIdentifier: Item.address, at: insertAt)
-            // Re-cache the reference (NSToolbar creates a new item object)
-            if let item = toolbar.items.first(where: { $0.itemIdentifier == Item.address }) as? AddressToolbarItem {
-                addressItem = item
+        // ── Step 2: insert items at the centre slot (between the two flex
+        // spaces), one per tab in creation order. ─────────────────────────
+        var insertIdx = rightFlexIndex(in: toolbar)
+
+        for (i, tab) in allTabs.enumerated() {
+            if i == activeIdx && isExpanded {
+                // Active + expanded: address bar takes this slot
+                toolbar.insertItem(withItemIdentifier: Item.address, at: insertIdx)
+                if let item = toolbar.items.first(where: { $0.itemIdentifier == Item.address })
+                    as? AddressToolbarItem {
+                    addressItem = item
+                }
+            } else {
+                // Either inactive, or active-collapsed → pill
+                insertPill(for: tab, at: insertIdx, in: toolbar)
             }
-        } else if !isExpanded && hasAddress {
-            if let idx = toolbar.items.firstIndex(where: { $0.itemIdentifier == Item.address }) {
-                toolbar.removeItem(at: idx)
-            }
-        }
-
-        // ── Step 3: compute insertion point ────────────────────────────────
-        // Expanded: insert pills immediately before the address bar.
-        // Collapsed: insert pills (including active) before the right flex space.
-        var insertIdx: Int
-        if isExpanded {
-            guard let addrIdx = toolbar.items.firstIndex(where: { $0.itemIdentifier == Item.address })
-            else { return }
-            insertIdx = addrIdx
-        } else {
-            insertIdx = rightFlexIndex(in: toolbar)
-        }
-
-        // ── Step 4: inactive tabs as pills ─────────────────────────────────
-        let inactiveTabs = tabManager.tabs.filter { $0.id != activeTab.id }
-        for tab in inactiveTabs {
-            insertPill(for: tab, at: insertIdx, in: toolbar)
             insertIdx += 1
         }
 
-        // ── Step 5: active tab pill when collapsed ─────────────────────────
+        // Keep address bar text in sync for the next expansion when collapsed
         if !isExpanded {
-            insertPill(for: activeTab, at: insertIdx, in: toolbar)
-            // Keep address item text in sync so next expand shows current URL
             addressItem?.stringValue = activeTab.state.displayURL
         }
     }

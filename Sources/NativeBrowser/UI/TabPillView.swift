@@ -34,11 +34,14 @@ final class TabPillView: NSView {
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
+        focusRingType = .none
         setupBgLayer()
         setupSubviews()
         updateTrackingArea()
     }
     @available(*, unavailable) required init?(coder: NSCoder) { nil }
+
+    override var canBecomeKeyView: Bool { false }
 
     // MARK: - Public API
 
@@ -87,14 +90,13 @@ final class TabPillView: NSView {
     }
 
     private func applyBackground() {
-        let base: CGFloat
         let isDark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-        base = isDark ? 0.18 : 0.10
-
+        // Rest: fully transparent — no "selected" look on an idle pill.
+        // Hover / press: subtle wash of labelColor.
         let alpha: CGFloat
-        if isPressed       { alpha = base * 2.4 }
-        else if isHovered  { alpha = base * 1.6 }
-        else               { alpha = base }
+        if isPressed       { alpha = isDark ? 0.22 : 0.14 }
+        else if isHovered  { alpha = isDark ? 0.12 : 0.07 }
+        else               { alpha = 0 }
 
         CATransaction.begin()
         CATransaction.setAnimationDuration(isPressed ? 0.0 : 0.13)
@@ -200,6 +202,8 @@ final class TabPillView: NSView {
         closeButton.target        = self
         closeButton.action        = #selector(didClickClose)
         closeButton.isHidden      = true
+        closeButton.focusRingType = .none
+        closeButton.refusesFirstResponder = true
         closeButton.translatesAutoresizingMaskIntoConstraints = false
         addSubview(closeButton)
 
