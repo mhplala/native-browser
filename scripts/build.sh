@@ -30,8 +30,10 @@ if [[ "$WITH_CEF" == "1" ]]; then
   HELPER_MACOS="$HELPER_CONTENTS/MacOS"
   CHROMIUM_HOST="$ROOT_DIR/Sources/NativeBrowser/Chromium/ChromiumBrowserHost.swift"
   CEF_BRIDGE_SRC="$ROOT_DIR/Sources/NativeBrowser/Chromium/CEFBridge.mm"
+  CEF_CLIENT_SRC="$ROOT_DIR/Sources/NativeBrowser/Chromium/NativeBrowserClient.mm"
   CEF_BRIDGE_BUILD_DIR="$ROOT_DIR/Build/cef-bridge"
   CEF_BRIDGE_OBJ="$CEF_BRIDGE_BUILD_DIR/CEFBridge.o"
+  CEF_CLIENT_OBJ="$CEF_BRIDGE_BUILD_DIR/NativeBrowserClient.o"
 
   if [[ ! -d "$CEF_FRAMEWORK" ]]; then
     echo "CEF framework not found at $CEF_FRAMEWORK" >&2
@@ -105,14 +107,18 @@ if [[ "$WITH_CEF" == "1" ]]; then
     # Clone the helper binary under the variant-specific name. Hardlinking
     # would also work, but a copy is simpler to sign independently.
     cp "$HELPER_MACOS/NativeBrowser Helper" "$VARIANT_MACOS/$VARIANT_EXEC"
-    # Variant Info.plist: same template as the main helper, with adjusted
-    # CFBundleIdentifier / CFBundleExecutable / CFBundleName so CEF's
-    # subprocess-path resolution picks the right bundle for each process
-    # type.
-    sed \
-      -e "s|<string>NativeBrowser Helper</string>|<string>${VARIANT_EXEC}</string>|g" \
-      -e "s|dev.steve.nativebrowser.helper|dev.steve.nativebrowser.helper.${VARIANT_ID_SUFFIX}|g" \
-      "$ROOT_DIR/Resources/HelperInfo.plist" > "$VARIANT_CONTENTS/Info.plist"
+    # Variant Info.plist: copy the template, then surgically rewrite the
+    # three bundle-identity keys with PlistBuddy. Using PlistBuddy instead
+    # of sed because the template + this rewrite live in different files
+    # and would otherwise drift any time someone adds a key whose value
+    # happens to be the literal string "NativeBrowser Helper".
+    cp "$ROOT_DIR/Resources/HelperInfo.plist" "$VARIANT_CONTENTS/Info.plist"
+    /usr/libexec/PlistBuddy \
+      -c "Set :CFBundleDisplayName ${VARIANT_EXEC}" \
+      -c "Set :CFBundleExecutable ${VARIANT_EXEC}" \
+      -c "Set :CFBundleName ${VARIANT_EXEC}" \
+      -c "Set :CFBundleIdentifier dev.steve.nativebrowser.helper.${VARIANT_ID_SUFFIX}" \
+      "$VARIANT_CONTENTS/Info.plist"
     printf "APPL????" > "$VARIANT_CONTENTS/PkgInfo"
     codesign --force --sign - \
       --entitlements "$ROOT_DIR/Resources/Helper.entitlements" \
@@ -130,8 +136,23 @@ if [[ "$WITH_CEF" == "1" ]]; then
     -Wno-undefined-var-template \
     -I"$CEF_ROOT" \
     -I"$CEF_ROOT/include" \
+    -I"$ROOT_DIR/Sources/NativeBrowser/Chromium" \
     -c "$CEF_BRIDGE_SRC" \
     -o "$CEF_BRIDGE_OBJ"
+
+  clang++ \
+    -x objective-c++ \
+    -std=c++20 \
+    -stdlib=libc++ \
+    -fobjc-arc \
+    -DNDEBUG \
+    -DWRAPPING_CEF_SHARED \
+    -Wno-undefined-var-template \
+    -I"$CEF_ROOT" \
+    -I"$CEF_ROOT/include" \
+    -I"$ROOT_DIR/Sources/NativeBrowser/Chromium" \
+    -c "$CEF_CLIENT_SRC" \
+    -o "$CEF_CLIENT_OBJ"
 
   swiftc \
     -swift-version 6 \
@@ -153,6 +174,7 @@ if [[ "$WITH_CEF" == "1" ]]; then
     "$ROOT_DIR/Sources/NativeBrowser/UI/"*.swift \
     "$ROOT_DIR/Sources/NativeBrowser/App/"*.swift \
     "$CEF_BRIDGE_OBJ" \
+    "$CEF_CLIENT_OBJ" \
     "$CEF_WRAPPER" \
     -o "$MACOS_DIR/NativeBrowser"
 else

@@ -1,4 +1,6 @@
 #import "CEFBridge.h"
+#import "CEFBridgeInternal.h"
+#import "NativeBrowserClient.h"
 
 #include <algorithm>
 #include <memory>
@@ -10,23 +12,9 @@
 #include "include/cef_app.h"
 #include "include/cef_browser.h"
 #include "include/cef_browser_process_handler.h"
-#include "include/cef_client.h"
 #include "include/cef_command_line.h"
-#include "include/cef_load_handler.h"
-#include "include/cef_render_handler.h"
 #include "include/cef_request_context.h"
-#include "include/cef_request_handler.h"
-#include "include/internal/cef_types_wrappers.h"
 #include "include/wrapper/cef_library_loader.h"
-
-@class CEFBrowserBridge;
-
-@interface CEFBrowserBridge ()
-- (void)attachBrowser:(CefRefPtr<CefBrowser>)browser;
-- (void)detachBrowser:(CefRefPtr<CefBrowser>)browser;
-- (void)createBrowserIfReady;
-- (void)resizeBrowser;
-@end
 
 static NSString *NativeBrowserCEFLastError = @"";
 static BOOL NativeBrowserCEFStarted = NO;
@@ -40,28 +28,12 @@ static std::string StdStringFromNSString(NSString *string) {
     return utf8 == nullptr ? std::string() : std::string(utf8);
 }
 
-static NSString *NSStringFromCefString(const CefString &string) {
-    std::string value = string.ToString();
-    NSString *result = [[NSString alloc] initWithBytes:value.data()
-                                                length:value.length()
-                                              encoding:NSUTF8StringEncoding];
-    return result ?: @"";
-}
-
 static void SetCEFString(cef_string_t *target, NSString *value) {
     CefString(target).FromString(StdStringFromNSString(value));
 }
 
 static void SetLastError(NSString *message) {
     NativeBrowserCEFLastError = [message copy];
-}
-
-static void DispatchToMain(dispatch_block_t block) {
-    if ([NSThread isMainThread]) {
-        block();
-    } else {
-        dispatch_async(dispatch_get_main_queue(), block);
-    }
 }
 
 static NSHashTable<CEFBrowserBridge *> *DeferredBrowserBridges(void) {
@@ -183,7 +155,7 @@ private:
         }
 
         void OnContextInitialized() override {
-            DispatchToMain(^{
+            NativeBrowserDispatchToMain(^{
                 NotifyCEFContextReady();
             });
         }
@@ -199,249 +171,6 @@ private:
 
 static CefRefPtr<NativeBrowserCEFApp> NativeBrowserCEFAppInstance;
 
-class NativeBrowserClient final : public CefClient,
-                                  public CefLifeSpanHandler,
-                                  public CefLoadHandler,
-                                  public CefDisplayHandler,
-                                  public CefRequestHandler,
-                                  public CefRenderHandler {
-public:
-    explicit NativeBrowserClient(CEFBrowserBridge *bridge) : bridge_(bridge) {}
-
-    CefRefPtr<CefLifeSpanHandler> GetLifeSpanHandler() override { return this; }
-    CefRefPtr<CefRequestHandler> GetRequestHandler() override { return this; }
-    CefRefPtr<CefLoadHandler> GetLoadHandler() override { return this; }
-    CefRefPtr<CefDisplayHandler> GetDisplayHandler() override { return this; }
-    CefRefPtr<CefRenderHandler> GetRenderHandler() override { return this; }
-
-    // CefRenderHandler overrides — full OSR pipeline.
-    bool GetRootScreenRect(CefRefPtr<CefBrowser> browser, CefRect& rect) override {
-        __block CefRect result = CefRect(0, 0, 1920, 1080);
-        __weak CEFBrowserBridge *weakBridge = bridge_;
-        dispatch_block_t fetch = ^{
-            CEFBrowserBridge *bridge = weakBridge;
-            NSScreen *screen = bridge.view.window.screen ?: [NSScreen mainScreen];
-            NSRect frame = screen.frame;
-            result = CefRect(static_cast<int>(frame.origin.x),
-                             static_cast<int>(frame.origin.y),
-                             static_cast<int>(frame.size.width),
-                             static_cast<int>(frame.size.height));
-        };
-        if ([NSThread isMainThread]) { fetch(); }
-        else { dispatch_sync(dispatch_get_main_queue(), fetch); }
-        rect = result;
-        return true;
-    }
-
-    void GetViewRect(CefRefPtr<CefBrowser> browser, CefRect& rect) override {
-        __block CefRect result = CefRect(0, 0, 1180, 694);
-        __weak CEFBrowserBridge *weakBridge = bridge_;
-        dispatch_block_t fetch = ^{
-            CEFBrowserBridge *bridge = weakBridge;
-            if (!bridge) { return; }
-            NSView *view = bridge.view;
-            NSRect bounds = view.bounds;
-            int w = static_cast<int>(NSWidth(bounds));
-            int h = static_cast<int>(NSHeight(bounds));
-            if (w < 1 || h < 1) {
-                NSLog(@"NativeBrowserCEF GetViewRect: clamping degenerate view bounds %dx%d to 1x1 — "
-                      @"this is the symptom that broke SetAsChild-era renderer spawn", w, h);
-                w = MAX(1, w);
-                h = MAX(1, h);
-            }
-            result = CefRect(0, 0, w, h);
-        };
-        if ([NSThread isMainThread]) { fetch(); }
-        else { dispatch_sync(dispatch_get_main_queue(), fetch); }
-        rect = result;
-    }
-
-    bool GetScreenPoint(CefRefPtr<CefBrowser> browser,
-                        int viewX,
-                        int viewY,
-                        int& screenX,
-                        int& screenY) override {
-        __block int outX = viewX, outY = viewY;
-        __weak CEFBrowserBridge *weakBridge = bridge_;
-        dispatch_block_t fetch = ^{
-            CEFBrowserBridge *bridge = weakBridge;
-            if (!bridge) { return; }
-            NSView *view = bridge.view;
-            NSWindow *window = view.window;
-            if (!window) { return; }
-            // CEF reports view-local coords in DIP, top-left origin.
-            // OSRRenderingView.isFlipped == true, so the view's local coord
-            // system is already top-left — no pre-flip needed.
-            NSPoint viewPt = NSMakePoint(viewX, viewY);
-            NSPoint windowPt = [view convertPoint:viewPt toView:nil];
-            NSRect screenRect = [window convertRectToScreen:NSMakeRect(windowPt.x, windowPt.y, 0, 0)];
-            // macOS screen coords are bottom-left origin; CEF expects top-left.
-            NSScreen *screen = window.screen ?: [NSScreen mainScreen];
-            outX = static_cast<int>(screenRect.origin.x);
-            outY = static_cast<int>(NSMaxY(screen.frame) - screenRect.origin.y);
-        };
-        if ([NSThread isMainThread]) { fetch(); }
-        else { dispatch_sync(dispatch_get_main_queue(), fetch); }
-        screenX = outX;
-        screenY = outY;
-        return true;
-    }
-
-    bool GetScreenInfo(CefRefPtr<CefBrowser> browser, CefScreenInfo& info) override {
-        __block CGFloat scale = 1.0;
-        __block CefRect bounds = CefRect(0, 0, 1920, 1080);
-        __weak CEFBrowserBridge *weakBridge = bridge_;
-        dispatch_block_t fetch = ^{
-            CEFBrowserBridge *bridge = weakBridge;
-            NSScreen *screen = nil;
-            if (bridge) {
-                NSView *view = bridge.view;
-                screen = view.window.screen;
-                scale = view.window.backingScaleFactor;
-            }
-            if (!screen) { screen = [NSScreen mainScreen]; }
-            if (scale <= 0) { scale = screen.backingScaleFactor; }
-            NSRect frame = screen.frame;
-            bounds = CefRect(static_cast<int>(frame.origin.x),
-                             static_cast<int>(frame.origin.y),
-                             static_cast<int>(frame.size.width),
-                             static_cast<int>(frame.size.height));
-        };
-        if ([NSThread isMainThread]) { fetch(); }
-        else { dispatch_sync(dispatch_get_main_queue(), fetch); }
-        info.device_scale_factor = static_cast<float>(scale);
-        info.depth = 24;
-        info.depth_per_component = 8;
-        info.is_monochrome = 0;
-        info.rect = bounds;
-        info.available_rect = bounds;
-        return true;
-    }
-
-    void OnPopupShow(CefRefPtr<CefBrowser> browser, bool show) override {
-        // No-op for MVP; DOM popups (<select> dropdowns etc.) deferred.
-    }
-
-    void OnPopupSize(CefRefPtr<CefBrowser> browser, const CefRect& rect) override {
-        // No-op for MVP.
-    }
-
-    void OnPaint(CefRefPtr<CefBrowser> browser,
-                 PaintElementType type,
-                 const RectList& dirtyRects,
-                 const void* buffer,
-                 int width,
-                 int height) override {
-        if (type != PET_VIEW) {
-            return;  // PET_POPUP deferred
-        }
-        // Chromium owns `buffer` only for the duration of this call. Copy
-        // synchronously, then dispatch the copy to Swift.
-        NSUInteger bytes = (NSUInteger)width * (NSUInteger)height * 4;
-        NSData *payload = [NSData dataWithBytes:buffer length:bytes];
-        int w = width, h = height;
-        DispatchToBridge(^(CEFBrowserBridge *bridge) {
-            [bridge deliverPaintBuffer:payload width:w height:h];
-        });
-    }
-
-    void OnAfterCreated(CefRefPtr<CefBrowser> browser) override {
-        NSLog(@"NativeBrowserCEF OnAfterCreated");
-        CefRefPtr<CefBrowser> browserCopy = browser;
-        DispatchToBridge(^(CEFBrowserBridge *bridge) {
-            [bridge attachBrowser:browserCopy];
-            id<CEFBrowserBridgeDelegate> delegate = bridge.delegate;
-            [delegate browserBridgeDidCreateBrowser];
-        });
-    }
-
-    void OnBeforeClose(CefRefPtr<CefBrowser> browser) override {
-        CefRefPtr<CefBrowser> browserCopy = browser;
-        DispatchToBridge(^(CEFBrowserBridge *bridge) {
-            [bridge detachBrowser:browserCopy];
-        });
-    }
-
-    void OnTitleChange(CefRefPtr<CefBrowser> browser, const CefString &title) override {
-        NSString *swiftTitle = NSStringFromCefString(title);
-        DispatchToBridge(^(CEFBrowserBridge *bridge) {
-            id<CEFBrowserBridgeDelegate> delegate = bridge.delegate;
-            [delegate browserBridgeDidChangeTitle:swiftTitle];
-        });
-    }
-
-    void OnAddressChange(CefRefPtr<CefBrowser> browser,
-                         CefRefPtr<CefFrame> frame,
-                         const CefString &url) override {
-        if (!frame || !frame->IsMain()) {
-            return;
-        }
-
-        NSString *swiftURL = NSStringFromCefString(url);
-        DispatchToBridge(^(CEFBrowserBridge *bridge) {
-            id<CEFBrowserBridgeDelegate> delegate = bridge.delegate;
-            [delegate browserBridgeDidChangeURL:swiftURL];
-        });
-    }
-
-    void OnLoadingStateChange(CefRefPtr<CefBrowser> browser,
-                              bool isLoading,
-                              bool canGoBack,
-                              bool canGoForward) override {
-        DispatchToBridge(^(CEFBrowserBridge *bridge) {
-            id<CEFBrowserBridgeDelegate> delegate = bridge.delegate;
-            [delegate browserBridgeDidChangeLoading:isLoading
-                                          canGoBack:canGoBack
-                                       canGoForward:canGoForward];
-        });
-    }
-
-    void OnLoadingProgressChange(CefRefPtr<CefBrowser> browser, double progress) override {
-        DispatchToBridge(^(CEFBrowserBridge *bridge) {
-            id<CEFBrowserBridgeDelegate> delegate = bridge.delegate;
-            [delegate browserBridgeDidChangeLoadingProgress:progress];
-        });
-    }
-
-    void OnLoadError(CefRefPtr<CefBrowser> browser,
-                     CefRefPtr<CefFrame> frame,
-                     ErrorCode errorCode,
-                     const CefString &errorText,
-                     const CefString &failedUrl) override {
-        if (errorCode == ERR_ABORTED || !frame || !frame->IsMain()) {
-            return;
-        }
-
-        NSString *messageText = NSStringFromCefString(errorText);
-        NSString *message = messageText.length > 0
-            ? [NSString stringWithFormat:@"%@ (%d)", messageText, static_cast<int>(errorCode)]
-            : [NSString stringWithFormat:@"Page load failed (%d)", static_cast<int>(errorCode)];
-        NSString *url = NSStringFromCefString(failedUrl);
-
-        DispatchToBridge(^(CEFBrowserBridge *bridge) {
-            id<CEFBrowserBridgeDelegate> delegate = bridge.delegate;
-            [delegate browserBridgeDidFailWithMessage:message failingURL:url];
-        });
-    }
-
-    void Detach() { bridge_ = nil; }
-
-private:
-    void DispatchToBridge(void (^block)(CEFBrowserBridge *bridge)) {
-        __weak CEFBrowserBridge *weakBridge = bridge_;
-        DispatchToMain(^{
-            CEFBrowserBridge *bridge = weakBridge;
-            if (bridge == nil) {
-                return;
-            }
-            block(bridge);
-        });
-    }
-
-    __weak CEFBrowserBridge *bridge_;
-
-    IMPLEMENT_REFCOUNTING(NativeBrowserClient);
-};
 
 @implementation CEFApplicationBridge
 
@@ -683,16 +412,13 @@ private:
         NativeBrowserCEFOpenBrowserCount += 1;
     }
     _browser = browser;
-    [self resizeBrowser];
 
-    // OSR: resizeBrowser short-circuits because GetWindowHandle() is null
-    // (CEF does not allocate a window-system view in windowless mode).
-    // Drive the first frame explicitly.
-    if (_browser) {
-        _browser->GetHost()->WasResized();
-        _browser->GetHost()->WasHidden(false);
-        _browser->GetHost()->SetFocus(true);
-    }
+    // Drive the first frame. In OSR there is no host NSView to keep in sync
+    // (GetWindowHandle is null in windowless mode), so the only thing we
+    // need to do after attach is announce visibility + focus + initial size.
+    _browser->GetHost()->WasResized();
+    _browser->GetHost()->WasHidden(false);
+    _browser->GetHost()->SetFocus(true);
 
     if (_closing && _browser) {
         _browser->GetHost()->CloseBrowser(true);
@@ -818,24 +544,6 @@ unmodifiedCharacter:(uint16_t)unmodifiedCharacter
     }
 }
 
-- (void)resizeBrowser {
-    if (!_browser) {
-        return;
-    }
-
-    CefWindowHandle windowHandle = _browser->GetHost()->GetWindowHandle();
-    if (windowHandle == nullptr) {
-        return;
-    }
-
-    NSView *browserView = (__bridge NSView *)windowHandle;
-    if (browserView.superview == _view) {
-        browserView.frame = _view.bounds;
-        browserView.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
-    }
-
-    _browser->GetHost()->WasResized();
-}
 
 - (void)loadURL:(NSString *)url {
     if (!_browser) {
