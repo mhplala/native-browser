@@ -146,8 +146,9 @@ final class BrowserWindowController: NSWindowController, NSToolbarDelegate {
             item.onActivate = { [weak self] in
                 guard let self else { return }
                 if self.tabManager.activeTab.id == uuid {
-                    // Tap active pill → expand address bar
-                    self.expandAddressBar()
+                    // Active pill: first click focuses the page, second click
+                    // (when page already has focus) expands the address bar.
+                    self.handleActivePillClick()
                 } else {
                     self.tabManager.activateTab(id: uuid)
                 }
@@ -289,9 +290,18 @@ final class BrowserWindowController: NSWindowController, NSToolbarDelegate {
         syncTabViewVisibility()
         apply(tabManager.activeTab.state)
         reconcileToolbar()
-        // Focus address bar if the newly active tab is in expanded state
-        if tabManager.activeTab.isAddressExpanded {
-            DispatchQueue.main.async { [weak self] in self?.addressItem?.focusForEditing() }
+        // Direct focus to the right thing for the now-active tab.
+        let activeTab = tabManager.activeTab
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            if activeTab.isAddressExpanded {
+                self.addressItem?.focusForEditing()
+            } else {
+                // Collapsed tab → focus the webview so the page can take keys.
+                // This is also what makes the next active-pill click expand the
+                // address bar (focus check inside handleActivePillClick).
+                self.window?.makeFirstResponder(activeTab.browserHost.view)
+            }
         }
     }
 
@@ -346,6 +356,31 @@ final class BrowserWindowController: NSWindowController, NSToolbarDelegate {
         DispatchQueue.main.async { [weak self] in
             self?.addressItem?.focusForEditing()
         }
+    }
+
+    /// Active-pill click handler. First click focuses the page; subsequent
+    /// click (while page already has focus) expands the address bar.
+    private func handleActivePillClick() {
+        let webview = tabManager.activeTab.browserHost.view
+        if isFocusInside(webview) {
+            // Page already focused → second click expands the address bar
+            expandAddressBar()
+        } else {
+            // Hand focus to the page so keys & scroll go there
+            window?.makeFirstResponder(webview)
+        }
+    }
+
+    /// Is the window's first responder this view or one of its descendants?
+    /// Walks responder chain because CEF/child views may sit several levels deep.
+    private func isFocusInside(_ view: NSView) -> Bool {
+        guard let fr = window?.firstResponder as? NSView else { return false }
+        var node: NSView? = fr
+        while let n = node {
+            if n === view { return true }
+            node = n.superview
+        }
+        return false
     }
 
     // MARK: - Helpers
