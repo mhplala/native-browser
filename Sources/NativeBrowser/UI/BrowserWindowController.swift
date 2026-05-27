@@ -5,7 +5,6 @@ final class BrowserWindowController: NSWindowController, NSToolbarDelegate {
 
     // MARK: - Dependencies
     private let tabManager: TabManager
-    private let suggestionsService: SuggestionsService?
 
     // MARK: - Static toolbar item identifiers
     private enum Item {
@@ -30,13 +29,11 @@ final class BrowserWindowController: NSWindowController, NSToolbarDelegate {
 
     // MARK: - Misc
     private var keyMonitor: Any?
-    private var suggestionsPopover: SuggestionsPopover?
 
     // MARK: - Init
 
-    init(tabManager: TabManager, suggestionsService: SuggestionsService?) {
+    init(tabManager: TabManager) {
         self.tabManager = tabManager
-        self.suggestionsService = suggestionsService
 
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 1180, height: 760),
@@ -243,15 +240,7 @@ final class BrowserWindowController: NSWindowController, NSToolbarDelegate {
             guard let url = URLNormalizer.normalize(text) else { return }
             self?.tabManager.activeTab.browserHost.load(url)
         }
-        if let svc = suggestionsService {
-            let popover = SuggestionsPopover()
-            popover.onSelect = { [weak self] s in
-                self?.tabManager.activeTab.browserHost.load(s.navigationURL)
-            }
-            item.suggestionsService = svc
-            item.popover = popover
-            suggestionsPopover = popover
-        }
+        // Suggestions popover intentionally not wired — will be reworked later.
         addressItem = item
         return item
     }

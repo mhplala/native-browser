@@ -4,7 +4,6 @@ import AppKit
 final class BrowserAppDelegate: NSObject, NSApplicationDelegate {
     private var windowController: BrowserWindowController?
     private var historyStore: HistoryStore?
-    private var suggestionsService: SuggestionsService?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         // Install the menu bar before creating any windows. Without an
@@ -12,7 +11,7 @@ final class BrowserAppDelegate: NSObject, NSApplicationDelegate {
         // never dispatch — they ride on the menu items' key equivalents.
         MainMenuBuilder.install()
 
-        let svc = ensureSuggestions()  // also primes self.historyStore
+        ensureHistoryStore()
 
         let tabManager = TabManager { [weak self] url in
             #if CEF_ENABLED
@@ -22,32 +21,24 @@ final class BrowserAppDelegate: NSObject, NSApplicationDelegate {
             #endif
         }
 
-        let controller = BrowserWindowController(
-            tabManager: tabManager,
-            suggestionsService: svc
-        )
+        let controller = BrowserWindowController(tabManager: tabManager)
         windowController = controller
         controller.showWindow(nil)
         NSApp.activate(ignoringOtherApps: true)
     }
 
     @MainActor
-    private func ensureSuggestions() -> SuggestionsService? {
-        if let s = suggestionsService { return s }
+    private func ensureHistoryStore() {
+        guard historyStore == nil else { return }
         do {
             let appSupport = try FileManager.default.url(
                 for: .applicationSupportDirectory, in: .userDomainMask,
                 appropriateFor: nil, create: true
             )
             let dbURL = appSupport.appendingPathComponent("NativeBrowser/history.sqlite")
-            let store = try HistoryStore(path: dbURL)
-            let svc = SuggestionsService(history: HistorySource(store: store), ddg: DDGSource())
-            historyStore = store
-            suggestionsService = svc
-            return svc
+            historyStore = try HistoryStore(path: dbURL)
         } catch {
-            NSLog("NativeBrowser: failed to open history DB: \(error). Suggestions disabled.")
-            return nil
+            NSLog("NativeBrowser: failed to open history DB: \(error). Visit recording disabled.")
         }
     }
 
