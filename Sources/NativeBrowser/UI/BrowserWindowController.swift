@@ -1,7 +1,7 @@
 import AppKit
 
 @MainActor
-final class BrowserWindowController: NSWindowController, NSToolbarDelegate {
+final class BrowserWindowController: NSWindowController, NSToolbarDelegate, NSWindowDelegate {
 
     // MARK: - Dependencies
     private let tabManager: TabManager
@@ -58,6 +58,9 @@ final class BrowserWindowController: NSWindowController, NSToolbarDelegate {
         window.center()
 
         super.init(window: window)
+        // NSWindowController is NOT automatically the window's delegate —
+        // set it explicitly so windowShouldClose(_:) actually fires.
+        window.delegate = self
         configureToolbar()
         configureContent()
         bindTabManager()
