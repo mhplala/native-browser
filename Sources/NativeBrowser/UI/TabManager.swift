@@ -33,9 +33,14 @@ final class TabManager {
     }
 
     @discardableResult
-    func createTab(url: String = "app://newtab") -> UUID {
+    func createTab(url: String = "app://newtab", expanded: Bool = true) -> UUID {
         let host = factory(url)
-        let item = TabItem(id: UUID(), browserHost: host, state: host.currentState)
+        var item = TabItem(id: UUID(), browserHost: host, state: host.currentState)
+        // Caller decides initial expand state. User-initiated (+, Cmd+T,
+        // active-pill click) want the address bar open and focused. Link-
+        // opened (target="_blank") tabs already have a URL loading, so
+        // there's nothing for the user to type — start collapsed.
+        item.isAddressExpanded = expanded
         let id = item.id
         host.stateDidChange = { [weak self] state in
             self?.updateState(state, for: id)
@@ -44,9 +49,9 @@ final class TabManager {
         host.faviconDidUpdate = { [weak self] image, url in
             self?.updateFavicon(image, url: url, for: id)
         }
-        // Route popup/target="_blank" to a new tab (no-op on EmptyBrowserHost)
+        // Route popup/target="_blank" to a new tab, collapsed.
         host.openInNewTab = { [weak self] url in
-            self?.createTab(url: url)
+            self?.createTab(url: url, expanded: false)
         }
         tabs.append(item)
         activateInternal(index: tabs.count - 1)
