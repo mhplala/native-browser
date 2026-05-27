@@ -6,6 +6,14 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
+/// Key event types matching cef_key_event_type_t from cef_types.h.
+typedef NS_ENUM(NSInteger, CEFKeyEventKind) {
+    CEFKeyEventRawKeyDown = 0,
+    CEFKeyEventKeyDown    = 1,
+    CEFKeyEventKeyUp      = 2,
+    CEFKeyEventChar       = 3,
+};
+
 @protocol CEFBrowserBridgeDelegate <NSObject>
 - (void)browserBridgeDidCreateBrowser;
 - (void)browserBridgeDidChangeTitle:(NSString *)title;
@@ -65,6 +73,18 @@ NS_ASSUME_NONNULL_BEGIN
               clickCount:(int)clickCount
                modifiers:(uint32_t)modifiers;
 - (void)sendMouseWheelAt:(CGPoint)point deltaX:(int)deltaX deltaY:(int)deltaY;
+
+/// Forward a key event to Chromium. `character` and `unmodifiedCharacter`
+/// are UTF-16 code units for the typed character (0 for non-printable
+/// keys like arrows or delete). `nativeKeyCode` is NSEvent.keyCode.
+/// `windowsKeyCode` is Chromium's Windows-style VKEY_*.
+- (void)sendKeyEvent:(CEFKeyEventKind)kind
+           character:(uint16_t)character
+unmodifiedCharacter:(uint16_t)unmodifiedCharacter
+       nativeKeyCode:(int)nativeKeyCode
+      windowsKeyCode:(int)windowsKeyCode
+           modifiers:(uint32_t)modifiers
+         isSystemKey:(BOOL)isSystemKey;
 @end
 
 NS_ASSUME_NONNULL_END

@@ -772,6 +772,31 @@ private:
     _browser->GetHost()->SendMouseWheelEvent(ev, deltaX, deltaY);
 }
 
+- (void)sendKeyEvent:(CEFKeyEventKind)kind
+           character:(uint16_t)character
+unmodifiedCharacter:(uint16_t)unmodifiedCharacter
+       nativeKeyCode:(int)nativeKeyCode
+      windowsKeyCode:(int)windowsKeyCode
+           modifiers:(uint32_t)modifiers
+         isSystemKey:(BOOL)isSystemKey {
+    if (!_browser) { return; }
+    CefKeyEvent ev;
+    switch (kind) {
+        case CEFKeyEventRawKeyDown: ev.type = KEYEVENT_RAWKEYDOWN; break;
+        case CEFKeyEventKeyDown:    ev.type = KEYEVENT_KEYDOWN;    break;
+        case CEFKeyEventKeyUp:      ev.type = KEYEVENT_KEYUP;      break;
+        case CEFKeyEventChar:       ev.type = KEYEVENT_CHAR;       break;
+    }
+    ev.character = character;
+    ev.unmodified_character = unmodifiedCharacter;
+    ev.native_key_code = nativeKeyCode;
+    ev.windows_key_code = windowsKeyCode;
+    ev.modifiers = modifiers;
+    ev.is_system_key = isSystemKey ? true : false;
+    ev.focus_on_editable_field = false;
+    _browser->GetHost()->SendKeyEvent(ev);
+}
+
 - (void)detachBrowser:(CefRefPtr<CefBrowser>)browser {
     if (_browser && _browser->IsSame(browser)) {
         _browser = nullptr;

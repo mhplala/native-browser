@@ -200,6 +200,97 @@ final class OSRRenderingView: NSView, @preconcurrency OSRRenderingViewProtocol {
         bridge?.sendMouseWheel(at: p, deltaX: deltaX, deltaY: deltaY)
     }
 
+    // MARK: - Keyboard input forwarding
+
+    /// NSEvent.keyCode → Chromium Windows VKEY_*. Covers the common keys
+    /// for MVP; everything else falls through to the raw native code
+    /// (Chromium often handles it via native_key_code anyway).
+    /// Reference: ui/events/keycodes/keyboard_codes.h.
+    private func windowsKeyCode(from event: NSEvent) -> Int32 {
+        switch event.keyCode {
+        case 0x33: return 0x08    // VKEY_BACK (delete/backspace)
+        case 0x30: return 0x09    // VKEY_TAB
+        case 0x24: return 0x0D    // VKEY_RETURN
+        case 0x35: return 0x1B    // VKEY_ESCAPE
+        case 0x31: return 0x20    // VKEY_SPACE
+        case 0x7E: return 0x26    // VKEY_UP
+        case 0x7D: return 0x28    // VKEY_DOWN
+        case 0x7B: return 0x25    // VKEY_LEFT
+        case 0x7C: return 0x27    // VKEY_RIGHT
+        case 0x75: return 0x2E    // VKEY_DELETE (forward-delete)
+        case 0x73: return 0x24    // VKEY_HOME
+        case 0x77: return 0x23    // VKEY_END
+        case 0x74: return 0x21    // VKEY_PRIOR (page up)
+        case 0x79: return 0x22    // VKEY_NEXT (page down)
+        default:
+            // For printable characters, uppercase ASCII matches Chromium's
+            // expectation for letters / digits.
+            if let s = event.charactersIgnoringModifiers,
+               let scalar = s.unicodeScalars.first {
+                let upper = Character(scalar).uppercased()
+                if let upperScalar = upper.unicodeScalars.first, upperScalar.value < 0x80 {
+                    return Int32(upperScalar.value)
+                }
+            }
+            return Int32(event.keyCode)
+        }
+    }
+
+    private func firstUTF16(_ s: String?) -> UInt16 {
+        guard let s, !s.isEmpty else { return 0 }
+        return s.utf16.first ?? 0
+    }
+
+    override func keyDown(with event: NSEvent) {
+        let modifiers = cefModifiers(from: event)
+        let wvk = windowsKeyCode(from: event)
+        let ch = firstUTF16(event.characters)
+        let unmodCh = firstUTF16(event.charactersIgnoringModifiers)
+        let isSystem = event.modifierFlags.contains(.command)
+
+        // RAWKEYDOWN first — needed for shortcut detection and focus moves.
+        bridge?.sendKeyEvent(.rawKeyDown,
+                             character: 0,
+                             unmodifiedCharacter: 0,
+                             nativeKeyCode: Int32(event.keyCode),
+                             windowsKeyCode: wvk,
+                             modifiers: modifiers,
+                             isSystemKey: isSystem)
+
+        // CHAR follows for text-input commit. Skip if no printable char.
+        if ch != 0 {
+            bridge?.sendKeyEvent(.char,
+                                 character: ch,
+                                 unmodifiedCharacter: unmodCh,
+                                 nativeKeyCode: Int32(event.keyCode),
+                                 windowsKeyCode: wvk,
+                                 modifiers: modifiers,
+                                 isSystemKey: isSystem)
+        }
+    }
+
+    override func keyUp(with event: NSEvent) {
+        bridge?.sendKeyEvent(.keyUp,
+                             character: 0,
+                             unmodifiedCharacter: 0,
+                             nativeKeyCode: Int32(event.keyCode),
+                             windowsKeyCode: windowsKeyCode(from: event),
+                             modifiers: cefModifiers(from: event),
+                             isSystemKey: event.modifierFlags.contains(.command))
+    }
+
+    override func flagsChanged(with event: NSEvent) {
+        // Modifier-only presses (Shift / Cmd / etc.). Send RAWKEYDOWN with
+        // updated modifier mask so Chromium tracks state. No CHAR event.
+        bridge?.sendKeyEvent(.rawKeyDown,
+                             character: 0,
+                             unmodifiedCharacter: 0,
+                             nativeKeyCode: Int32(event.keyCode),
+                             windowsKeyCode: 0,
+                             modifiers: cefModifiers(from: event),
+                             isSystemKey: false)
+    }
+
     // MARK: - Tracking area (for mouseMoved/mouseExited delivery)
 
     private var trackingArea: NSTrackingArea?
