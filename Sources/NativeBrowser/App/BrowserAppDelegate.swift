@@ -7,6 +7,11 @@ final class BrowserAppDelegate: NSObject, NSApplicationDelegate {
     private var suggestionsService: SuggestionsService?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        // Install the menu bar before creating any windows. Without an
+        // Edit menu, NSTextField/NSSearchField shortcuts (Cmd+C/V/X/A)
+        // never dispatch — they ride on the menu items' key equivalents.
+        MainMenuBuilder.install()
+
         let initialURL = "app://newtab"
         let svc = ensureSuggestions()  // also primes self.historyStore
         let browserHost: BrowserHosting

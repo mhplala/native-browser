@@ -19,12 +19,15 @@ struct Route { NSString *name; NSString *type; NSString *mime; };
 
 bool RouteFor(NSString *path, Route &out) {
     if ([path isEqualToString:@"/"] || [path isEqualToString:@""]) {
-        // app://newtab → index
-        out = { @"newtab", @"html", @"text/html; charset=utf-8" };
+        // app://newtab → index. SetMimeType takes the MIME type ALONE; do
+        // not include charset here or Chromium falls back to text/plain
+        // (visible symptom: HTML source rendered as text). Charset goes in
+        // the Content-Type header below.
+        out = { @"newtab", @"html", @"text/html" };
         return true;
     }
     if ([path isEqualToString:@"/style.css"]) {
-        out = { @"newtab", @"css", @"text/css; charset=utf-8" };
+        out = { @"newtab", @"css", @"text/css" };
         return true;
     }
     return false;
