@@ -30,8 +30,10 @@ if [[ "$WITH_CEF" == "1" ]]; then
   HELPER_MACOS="$HELPER_CONTENTS/MacOS"
   CHROMIUM_HOST="$ROOT_DIR/Sources/NativeBrowser/Chromium/ChromiumBrowserHost.swift"
   CEF_BRIDGE_SRC="$ROOT_DIR/Sources/NativeBrowser/Chromium/CEFBridge.mm"
+  CEF_CLIENT_SRC="$ROOT_DIR/Sources/NativeBrowser/Chromium/NativeBrowserClient.mm"
   CEF_BRIDGE_BUILD_DIR="$ROOT_DIR/Build/cef-bridge"
   CEF_BRIDGE_OBJ="$CEF_BRIDGE_BUILD_DIR/CEFBridge.o"
+  CEF_CLIENT_OBJ="$CEF_BRIDGE_BUILD_DIR/NativeBrowserClient.o"
 
   if [[ ! -d "$CEF_FRAMEWORK" ]]; then
     echo "CEF framework not found at $CEF_FRAMEWORK" >&2
@@ -134,8 +136,23 @@ if [[ "$WITH_CEF" == "1" ]]; then
     -Wno-undefined-var-template \
     -I"$CEF_ROOT" \
     -I"$CEF_ROOT/include" \
+    -I"$ROOT_DIR/Sources/NativeBrowser/Chromium" \
     -c "$CEF_BRIDGE_SRC" \
     -o "$CEF_BRIDGE_OBJ"
+
+  clang++ \
+    -x objective-c++ \
+    -std=c++20 \
+    -stdlib=libc++ \
+    -fobjc-arc \
+    -DNDEBUG \
+    -DWRAPPING_CEF_SHARED \
+    -Wno-undefined-var-template \
+    -I"$CEF_ROOT" \
+    -I"$CEF_ROOT/include" \
+    -I"$ROOT_DIR/Sources/NativeBrowser/Chromium" \
+    -c "$CEF_CLIENT_SRC" \
+    -o "$CEF_CLIENT_OBJ"
 
   swiftc \
     -swift-version 6 \
@@ -157,6 +174,7 @@ if [[ "$WITH_CEF" == "1" ]]; then
     "$ROOT_DIR/Sources/NativeBrowser/UI/"*.swift \
     "$ROOT_DIR/Sources/NativeBrowser/App/"*.swift \
     "$CEF_BRIDGE_OBJ" \
+    "$CEF_CLIENT_OBJ" \
     "$CEF_WRAPPER" \
     -o "$MACOS_DIR/NativeBrowser"
 else
