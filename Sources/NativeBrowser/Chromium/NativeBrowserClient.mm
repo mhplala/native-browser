@@ -152,6 +152,34 @@ void NativeBrowserClient::OnBeforeClose(CefRefPtr<CefBrowser> browser) {
     });
 }
 
+bool NativeBrowserClient::OnBeforePopup(
+    CefRefPtr<CefBrowser> browser,
+    CefRefPtr<CefFrame> /*frame*/,
+    int /*popup_id*/,
+    const CefString& target_url,
+    const CefString& /*target_frame_name*/,
+    CefLifeSpanHandler::WindowOpenDisposition /*target_disposition*/,
+    bool /*user_gesture*/,
+    const CefPopupFeatures& /*popupFeatures*/,
+    CefWindowInfo& /*windowInfo*/,
+    CefRefPtr<CefClient>& /*client*/,
+    CefBrowserSettings& /*settings*/,
+    CefRefPtr<CefDictionaryValue>& /*extra_info*/,
+    bool* /*no_javascript_access*/) {
+    // Multi-tab support (popup -> new tab) lives in the next spec. Until
+    // then: load the URL in the current browser, suppress the popup.
+    if (!target_url.empty() && browser) {
+        std::string url = target_url.ToString();
+        CefRefPtr<CefBrowser> browserCopy = browser;
+        NativeBrowserDispatchToMain(^{
+            if (auto main = browserCopy->GetMainFrame()) {
+                main->LoadURL(url);
+            }
+        });
+    }
+    return true;  // cancel popup creation
+}
+
 void NativeBrowserClient::OnTitleChange(CefRefPtr<CefBrowser> browser, const CefString &title) {
     NSString *swiftTitle = NSStringFromCefString(title);
     DispatchToBridge(^(CEFBrowserBridge *bridge) {
