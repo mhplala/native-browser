@@ -12,20 +12,18 @@ final class BrowserAppDelegate: NSObject, NSApplicationDelegate {
         // never dispatch — they ride on the menu items' key equivalents.
         MainMenuBuilder.install()
 
-        let initialURL = "app://newtab"
         let svc = ensureSuggestions()  // also primes self.historyStore
-        let browserHost: BrowserHosting
 
-        #if CEF_ENABLED
-        // CEF is already started in NativeBrowserMain.main() before the
-        // delegate is installed, so we just create the host here.
-        browserHost = ChromiumBrowserHost(initialURL: initialURL, historyStore: historyStore)
-        #else
-        browserHost = EmptyBrowserHost(initialURL: initialURL)
-        #endif
+        let tabManager = TabManager { [weak self] url in
+            #if CEF_ENABLED
+            return ChromiumBrowserHost(initialURL: url, historyStore: self?.historyStore)
+            #else
+            return EmptyBrowserHost(initialURL: url)
+            #endif
+        }
 
         let controller = BrowserWindowController(
-            browserHost: browserHost,
+            tabManager: tabManager,
             suggestionsService: svc
         )
         windowController = controller
