@@ -26,6 +26,22 @@ final class OSRRenderingView: NSView, @preconcurrency OSRRenderingViewProtocol {
     override var acceptsFirstResponder: Bool { true }
     override var isFlipped: Bool { true }
 
+    /// Propagate focus to Chromium so the caret blinks in focused inputs.
+    /// `SetFocus(true)` is called once at browser attach in CEFBridge, but
+    /// any later focus shift (e.g. user clicks the address bar then clicks
+    /// back into the page) leaves CEF stuck in `unfocused` without this.
+    override func becomeFirstResponder() -> Bool {
+        let ok = super.becomeFirstResponder()
+        if ok { bridge?.notifyFocusChanged(true) }
+        return ok
+    }
+
+    override func resignFirstResponder() -> Bool {
+        let ok = super.resignFirstResponder()
+        if ok { bridge?.notifyFocusChanged(false) }
+        return ok
+    }
+
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         if let scale = window?.backingScaleFactor {
