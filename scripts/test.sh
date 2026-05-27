@@ -50,3 +50,12 @@ swiftc \
   "$ROOT_DIR/Tests/NativeBrowserTests/HistoryStoreTests.swift" \
   -o "$BUILD_DIR/HistoryStoreTests"
 "$BUILD_DIR/HistoryStoreTests"
+
+# DDGSourceTests: DuckDuckGo autocomplete client, network stubbed.
+swiftc \
+  -swift-version 6 \
+  "$ROOT_DIR/Sources/NativeBrowser/Suggestions/Suggestion.swift" \
+  "$ROOT_DIR/Sources/NativeBrowser/Suggestions/DDGSource.swift" \
+  "$ROOT_DIR/Tests/NativeBrowserTests/DDGSourceTests.swift" \
+  -o "$BUILD_DIR/DDGSourceTests"
+"$BUILD_DIR/DDGSourceTests"
