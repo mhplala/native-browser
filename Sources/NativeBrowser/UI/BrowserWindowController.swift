@@ -61,17 +61,15 @@ final class BrowserWindowController: NSWindowController, NSToolbarDelegate {
         configureToolbar()
         configureContent()
         bindTabManager()
-    }
-
-    required init?(coder: NSCoder) { nil }
-
-    override func windowDidLoad() {
-        super.windowDidLoad()
+        // Install the keyboard monitor in init — windowDidLoad() is not
+        // reliably called for programmatic NSWindowController (no nib).
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             guard let self else { return event }
             return self.handleKeyDown(event)
         }
     }
+
+    required init?(coder: NSCoder) { nil }
 
     override func close() {
         if let m = keyMonitor { NSEvent.removeMonitor(m); keyMonitor = nil }
@@ -83,12 +81,23 @@ final class BrowserWindowController: NSWindowController, NSToolbarDelegate {
 
     private func handleKeyDown(_ event: NSEvent) -> NSEvent? {
         guard event.modifierFlags.contains(.command) else { return event }
-        // Cmd+T and Cmd+W are wired through the File menu (see MainMenuBuilder)
-        // so they keep working even when CEF's child view has focus. The local
-        // monitor still handles Cmd+L and Cmd+1…9.
+        // Plain-Cmd shortcuts only. Skip if any other modifier is held
+        // (Shift/Option/Ctrl) so we don't shadow things like ⌘⇧W.
+        let other: NSEvent.ModifierFlags = [.shift, .option, .control]
+        guard event.modifierFlags.intersection(other).isEmpty else { return event }
+
         switch event.charactersIgnoringModifiers?.lowercased() {
         case "l":
             expandAddressBar()
+            return nil
+        case "t":
+            tabManager.createTab(url: "app://newtab")
+            return nil
+        case "w":
+            // Always consume — even when only one tab is open, swallow the
+            // event so the system's default performClose: doesn't kill the
+            // window. (closeTab is a no-op for the last tab by design.)
+            tabManager.closeTab(id: tabManager.activeTab.id)
             return nil
         default:
             if let chars = event.charactersIgnoringModifiers,
@@ -104,7 +113,7 @@ final class BrowserWindowController: NSWindowController, NSToolbarDelegate {
         }
     }
 
-    // MARK: - Menu actions (File menu)
+    // MARK: - Menu actions (File menu backup path)
 
     @objc func newTabFromMenu(_ sender: Any?) {
         tabManager.createTab(url: "app://newtab")
