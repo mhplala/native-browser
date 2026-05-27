@@ -70,6 +70,9 @@ public:
                      ErrorCode errorCode,
                      const CefString &errorText,
                      const CefString &failedUrl) override;
+    void OnLoadEnd(CefRefPtr<CefBrowser> browser,
+                   CefRefPtr<CefFrame> frame,
+                   int httpStatusCode) override;
 
     /// Clear the bridge back-reference. Called from CEFBrowserBridge
     /// -detachBrowser: so the client stops dispatching to a torn-down bridge.

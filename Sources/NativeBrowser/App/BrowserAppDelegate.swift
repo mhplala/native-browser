@@ -8,19 +8,20 @@ final class BrowserAppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let initialURL = "app://newtab"
+        let svc = ensureSuggestions()  // also primes self.historyStore
         let browserHost: BrowserHosting
 
         #if CEF_ENABLED
         // CEF is already started in NativeBrowserMain.main() before the
         // delegate is installed, so we just create the host here.
-        browserHost = ChromiumBrowserHost(initialURL: initialURL)
+        browserHost = ChromiumBrowserHost(initialURL: initialURL, historyStore: historyStore)
         #else
         browserHost = EmptyBrowserHost(initialURL: initialURL)
         #endif
 
         let controller = BrowserWindowController(
             browserHost: browserHost,
-            suggestionsService: ensureSuggestions()
+            suggestionsService: svc
         )
         windowController = controller
         controller.showWindow(nil)

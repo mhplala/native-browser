@@ -362,6 +362,11 @@ static CefRefPtr<NativeBrowserCEFApp> NativeBrowserCEFAppInstance;
     return _view;
 }
 
+- (void)recordHistoryForURL:(NSString *)url {
+    NSString *title = self.lastKnownTitle ?: @"";
+    [self.historySink recordVisit:url title:title];
+}
+
 - (void)createBrowserWithURL:(NSString *)url {
     CefWindowInfo windowInfo;
     // OSR: CEF paints into a buffer we receive via OnPaint. Pass our host
