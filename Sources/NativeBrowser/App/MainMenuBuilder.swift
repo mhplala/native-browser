@@ -68,22 +68,10 @@ enum MainMenuBuilder {
         editItem.submenu = editMenu
         main.addItem(editItem)
 
-        // ── File menu — tab + window shortcuts ──
-        // Routed via the responder chain to BrowserWindowController's
-        // @objc methods (newTabFromMenu:, closeTabFromMenu:). Menu items
-        // get priority over local event monitors, so they fire even when
-        // CEF's child view has key focus.
-        let fileItem = NSMenuItem()
-        let fileMenu = NSMenu(title: "File")
-        fileMenu.addItem(withTitle: "New Tab",
-                         action: Selector(("newTabFromMenu:")),
-                         keyEquivalent: "t")
-        fileMenu.addItem(withTitle: "Close Tab",
-                         action: Selector(("closeTabFromMenu:")),
-                         keyEquivalent: "w")
-        fileItem.submenu = fileMenu
-        // Insert right after the app menu — App, File, Edit, Window
-        main.insertItem(fileItem, at: 1)
+        // Cmd+T / Cmd+W are handled directly in BrowserWindow.sendEvent,
+        // not via menu items — putting them in the menu actually interferes
+        // with that interception because NSApp consults menu key equivalents
+        // BEFORE the window's sendEvent runs.
 
         // ── Window menu ──
         let windowItem = NSMenuItem()

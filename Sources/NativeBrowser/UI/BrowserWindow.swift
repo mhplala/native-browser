@@ -18,21 +18,36 @@ final class BrowserWindow: NSWindow {
     var onNewTab: (() -> Void)?
 
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        if handleAppShortcut(event) { return true }
+        return super.performKeyEquivalent(with: event)
+    }
+
+    /// Intercept at the sendEvent layer too — CEF can swallow shortcuts
+    /// inside its own performKeyEquivalent before reaching ours, so we
+    /// look at every keyDown that hits this window and short-circuit
+    /// before dispatch.
+    override func sendEvent(_ event: NSEvent) {
+        if event.type == .keyDown, handleAppShortcut(event) { return }
+        super.sendEvent(event)
+    }
+
+    /// Returns true if we consumed the event.
+    private func handleAppShortcut(_ event: NSEvent) -> Bool {
         // Must be exactly Cmd + key (no Shift/Option/Ctrl) — otherwise we'd
         // shadow ⌘⇧W, ⌘⌥T, etc.
         let mods = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
-        if mods == .command, let chars = event.charactersIgnoringModifiers?.lowercased() {
-            switch chars {
-            case "w":
-                onCloseTab?()
-                return true
-            case "t":
-                onNewTab?()
-                return true
-            default:
-                break
-            }
+        guard mods == .command,
+              let chars = event.charactersIgnoringModifiers?.lowercased()
+        else { return false }
+        switch chars {
+        case "w":
+            onCloseTab?()
+            return true
+        case "t":
+            onNewTab?()
+            return true
+        default:
+            return false
         }
-        return super.performKeyEquivalent(with: event)
     }
 }
