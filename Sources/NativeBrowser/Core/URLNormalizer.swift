@@ -1,7 +1,12 @@
 import Foundation
 
 enum URLNormalizer {
-    private static let searchableSchemes: Set<String> = ["http", "https"]
+    /// Schemes the normalizer recognizes as "this is already a URL, pass it
+    /// through unchanged". http(s) are the obvious ones; `app` is our
+    /// internal scheme for resources like `app://newtab` served by the CEF
+    /// scheme handler — without it here, `app://newtab` would fall through
+    /// to the DDG search fallback.
+    private static let searchableSchemes: Set<String> = ["http", "https", "app"]
 
     static func normalize(_ input: String) -> String? {
         let trimmed = input.trimmingCharacters(in: .whitespacesAndNewlines)
