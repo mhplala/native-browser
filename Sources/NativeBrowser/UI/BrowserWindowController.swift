@@ -77,6 +77,22 @@ final class BrowserWindowController: NSWindowController, NSToolbarDelegate {
         super.close()
     }
 
+    // MARK: - Window delegate (NSWindowController is window's delegate)
+
+    /// Intercept Cmd+W. If the close request came from a Cmd+W keystroke,
+    /// route it to closeTab and refuse the window close. The red close
+    /// button generates no keyDown event, so it still passes through.
+    func windowShouldClose(_ sender: NSWindow) -> Bool {
+        if let event = NSApp.currentEvent,
+           event.type == .keyDown,
+           event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command,
+           event.charactersIgnoringModifiers?.lowercased() == "w" {
+            tabManager.closeTab(id: tabManager.activeTab.id)
+            return false
+        }
+        return true
+    }
+
     // MARK: - Keyboard shortcuts
 
     private func handleKeyDown(_ event: NSEvent) -> NSEvent? {
