@@ -269,17 +269,15 @@ final class BrowserWindowController: NSWindowController, NSToolbarDelegate {
         contentView.addSubview(view)
         tabViews[id] = view
 
-        // Anchor to contentView.topAnchor (NOT contentLayoutGuide.topAnchor).
-        // With .fullSizeContentView + titlebarAppearsTransparent, the
-        // contentView already extends from the very top of the window and
-        // the toolbar floats on top. Using contentLayoutGuide.topAnchor
-        // instead leaves a few-pixel band between the toolbar bottom and
-        // the CEF surface — most visible in fullscreen — because the
-        // layout guide sits *below* the toolbar's visual frame.
+        // Anchor below the toolbar. BrowserContainerView's layout() override
+        // makes sure the CEF child view actually fills our bounds, so this
+        // anchor no longer leaves a visible band above the page content.
+        let topAnchor: NSLayoutYAxisAnchor =
+            (window.contentLayoutGuide as? NSLayoutGuide)?.topAnchor ?? contentView.topAnchor
         NSLayoutConstraint.activate([
             view.leadingAnchor.constraint(equalTo: contentView.leadingAnchor),
             view.trailingAnchor.constraint(equalTo: contentView.trailingAnchor),
-            view.topAnchor.constraint(equalTo: contentView.topAnchor),
+            view.topAnchor.constraint(equalTo: topAnchor),
             view.bottomAnchor.constraint(equalTo: contentView.bottomAnchor),
         ])
     }

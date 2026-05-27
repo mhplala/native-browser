@@ -22,6 +22,19 @@ final class BrowserContainerView: NSView {
         autoresizesSubviews = true
     }
 
+    /// CEF's SetAsChild creates an NSView subview sized to whatever bounds
+    /// we passed at CreateBrowser time. Its autoresizing isn't always
+    /// reliable when Auto Layout grows us later (e.g. fullscreen), and in
+    /// the macOS coordinate system a too-short child sticks to the BOTTOM
+    /// of the parent — leaving a visible band at the TOP. Force every
+    /// subview to match our bounds on each layout pass.
+    override func layout() {
+        super.layout()
+        for sub in subviews {
+            if sub.frame != bounds { sub.frame = bounds }
+        }
+    }
+
     @available(*, unavailable)
     required init?(coder: NSCoder) { nil }
 
