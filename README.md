@@ -1,18 +1,23 @@
 # Native Browser
 
 A lightweight macOS browser shell with Swift/AppKit chrome and Chromium
-rendering through CEF 148 in off-screen-rendering (OSR) mode.
+rendering through CEF 148 in child-window mode.
 
 ## Architecture
 
-OSR: CEF runs headless and paints into a host-provided BGRA buffer; the
-Swift `OSRRenderingView` blits each buffer to a `CALayer` and forwards
-NSEvents back into CEF via `CefBrowserHost::SendXxx`. A multi-helper
-bundle layout (Helper / Helper (Renderer) / Helper (GPU) / Helper
-(Plugin) / Helper (Alerts)) is required for CEF 148 to spawn the renderer
-subprocess on macOS. See
-`docs/superpowers/specs/2026-05-26-cef-osr-migration-design.md` for the
-design rationale.
+CEF runs in child-window mode: Chromium creates and manages its own
+native NSView subview inside our `BrowserContainerView`. All rendering,
+input, focus, IME, context menus and DevTools are handled by Chromium
+natively — Swift owns only the chrome (toolbar + address bar +
+suggestions popover). A multi-helper bundle layout (Helper / Helper
+(Renderer) / Helper (GPU) / Helper (Plugin) / Helper (Alerts)) is
+required for CEF 148 on macOS regardless of integration mode. See
+`docs/superpowers/specs/2026-05-27-child-window-osr-migration-design.md`
+for the architecture rationale, and the earlier OSR specs
+(`2026-05-26-cef-osr-migration-design.md`,
+`2026-05-27-shared-texture-osr-design.md`) for the journey that led
+here — both kept for historical context but no longer reflect the
+codebase.
 
 The shell uses a native `NSToolbar(.unifiedCompact)`. The address bar is
 a custom `AddressBarField` (`NSTextField` subclass) that drives a
@@ -58,25 +63,23 @@ the CEF wrapper library locally.
 - Visited URLs persist into
   `~/Library/Application Support/NativeBrowser/history.sqlite` and feed
   the autocomplete dropdown.
-- 120 Hz ProMotion scroll, HiDPI Retina render, mouse / keyboard input,
-  window resize reflow, navigation buttons (from the OSR migration).
+- 120 Hz ProMotion scroll, HiDPI Retina render, native mouse / keyboard
+  input, IME, right-click context menu, DevTools (Cmd+Option+I),
+  pinch-to-zoom, spellcheck, inline PDF viewer, native Cmd+C/V/X/A in
+  `<input>` fields — all inherited from Chromium's child-window
+  integration.
+- Window resize reflow, navigation buttons (Back / Forward / Reload).
 
-## Deferred (out of MVP scope)
+## Deferred (out of scope, in priority order)
 
-- Multi-tab support — Spec 2
-- Sidebar / tab groups — Spec 2
+- **Multi-tab support** — Next spec. Tab strip, per-tab state, Cmd+T /
+  Cmd+W / Cmd+1..9 shortcuts. Popups currently load in the current
+  window; once multi-tab lands, `target="_blank"` becomes "new tab".
 - Bookmarks UI
 - Settings panel
 - Clear-history menu item
 - Private / incognito mode
-- IME / Chinese / Japanese input methods in the address bar
-- Clipboard (Cmd+C / Cmd+V interop with NSPasteboard)
-- Drag-and-drop
-- Right-click context menu
-- `target="_blank"` / `window.open` popups
-- Pinch / two-finger zoom gestures
+- Custom right-click menu items (currently Chromium's default)
+- Drag-and-drop from external apps
 - Touch Bar
 - Dark-mode adaptation for the new-tab page (stays pure white)
-- Accelerated paint (IOSurface / `OnAcceleratedPaint`) — current path is
-  software paint
-- Spellcheck, PDF viewer
