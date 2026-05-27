@@ -25,7 +25,6 @@
 - (void)attachBrowser:(CefRefPtr<CefBrowser>)browser;
 - (void)detachBrowser:(CefRefPtr<CefBrowser>)browser;
 - (void)createBrowserIfReady;
-- (void)resizeBrowser;
 @end
 
 static NSString *NativeBrowserCEFLastError = @"";
@@ -683,16 +682,13 @@ private:
         NativeBrowserCEFOpenBrowserCount += 1;
     }
     _browser = browser;
-    [self resizeBrowser];
 
-    // OSR: resizeBrowser short-circuits because GetWindowHandle() is null
-    // (CEF does not allocate a window-system view in windowless mode).
-    // Drive the first frame explicitly.
-    if (_browser) {
-        _browser->GetHost()->WasResized();
-        _browser->GetHost()->WasHidden(false);
-        _browser->GetHost()->SetFocus(true);
-    }
+    // Drive the first frame. In OSR there is no host NSView to keep in sync
+    // (GetWindowHandle is null in windowless mode), so the only thing we
+    // need to do after attach is announce visibility + focus + initial size.
+    _browser->GetHost()->WasResized();
+    _browser->GetHost()->WasHidden(false);
+    _browser->GetHost()->SetFocus(true);
 
     if (_closing && _browser) {
         _browser->GetHost()->CloseBrowser(true);
@@ -818,24 +814,6 @@ unmodifiedCharacter:(uint16_t)unmodifiedCharacter
     }
 }
 
-- (void)resizeBrowser {
-    if (!_browser) {
-        return;
-    }
-
-    CefWindowHandle windowHandle = _browser->GetHost()->GetWindowHandle();
-    if (windowHandle == nullptr) {
-        return;
-    }
-
-    NSView *browserView = (__bridge NSView *)windowHandle;
-    if (browserView.superview == _view) {
-        browserView.frame = _view.bounds;
-        browserView.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
-    }
-
-    _browser->GetHost()->WasResized();
-}
 
 - (void)loadURL:(NSString *)url {
     if (!_browser) {
