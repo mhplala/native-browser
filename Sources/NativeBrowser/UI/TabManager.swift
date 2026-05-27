@@ -62,11 +62,21 @@ final class TabManager {
     func closeTab(id: UUID) {
         guard tabs.count > 1,
               let idx = tabs.firstIndex(where: { $0.id == id }) else { return }
+        let wasActiveID = tabs[activeIndex].id
         tabs[idx].browserHost.close()
         tabs.remove(at: idx)
-        if activeIndex >= tabs.count { activeIndex = tabs.count - 1 }
+        // After removal, indices >= idx have shifted left by 1.
+        if idx < activeIndex {
+            activeIndex -= 1
+        } else if idx == activeIndex {
+            // Closed the active tab — pick the one now at its slot, or the last
+            if activeIndex >= tabs.count { activeIndex = tabs.count - 1 }
+        }
         onTabsChanged?()
-        onActiveTabChanged?()
+        // Only fire active-tab-changed if the active tab's identity actually changed.
+        if tabs[activeIndex].id != wasActiveID {
+            onActiveTabChanged?()
+        }
     }
 
     func updateState(_ state: BrowserState, for id: UUID) {

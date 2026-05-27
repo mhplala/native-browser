@@ -442,16 +442,44 @@ final class BrowserWindowController: NSWindowController, NSToolbarDelegate {
         // ── Step 4: inactive tabs as pills ─────────────────────────────────
         let inactiveTabs = tabManager.tabs.filter { $0.id != activeTab.id }
         for tab in inactiveTabs {
-            toolbar.insertItem(withItemIdentifier: pillIdentifier(for: tab.id), at: insertIdx)
+            insertPill(for: tab, at: insertIdx, in: toolbar)
             insertIdx += 1
         }
 
         // ── Step 5: active tab pill when collapsed ─────────────────────────
         if !isExpanded {
-            toolbar.insertItem(withItemIdentifier: pillIdentifier(for: activeTab.id), at: insertIdx)
+            insertPill(for: activeTab, at: insertIdx, in: toolbar)
             // Keep address item text in sync so next expand shows current URL
             addressItem?.stringValue = activeTab.state.displayURL
         }
+    }
+
+    /// Insert a tab pill into the toolbar AND refresh its content + callbacks.
+    ///
+    /// NSToolbar caches items by identifier — once a pill for a given tab has
+    /// been created, removing and re-inserting it will return the same instance
+    /// (no second call to the delegate). That cached instance still holds the
+    /// title/favicon from when it was first configured, so we must re-apply
+    /// current tab data after every insertion to keep pills from showing stale
+    /// content (the "tabs 串行" symptom).
+    private func insertPill(for tab: TabItem, at idx: Int, in toolbar: NSToolbar) {
+        let pillID = pillIdentifier(for: tab.id)
+        toolbar.insertItem(withItemIdentifier: pillID, at: idx)
+        guard let pill = toolbar.items.first(where: { $0.itemIdentifier == pillID }) as? TabPillItem
+        else { return }
+        pill.configure(with: tab)
+        // Re-bind closures too, in case a cached pill carries stale capture
+        // (e.g. self gone, or pointing at the wrong window controller).
+        let uuid = tab.id
+        pill.onActivate = { [weak self] in
+            guard let self else { return }
+            if self.tabManager.activeTab.id == uuid {
+                self.handleActivePillClick()
+            } else {
+                self.tabManager.activateTab(id: uuid)
+            }
+        }
+        pill.onClose = { [weak self] in self?.tabManager.closeTab(id: uuid) }
     }
 
     /// Index of the flexible space that sits immediately before Item.newTab.
