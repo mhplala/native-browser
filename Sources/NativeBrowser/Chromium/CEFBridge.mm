@@ -1,6 +1,7 @@
 #import "CEFBridge.h"
 #import "CEFBridgeInternal.h"
 #import "NativeBrowserClient.h"
+#import "AppSchemeHandler.h"
 
 #include <algorithm>
 #include <memory>
@@ -145,6 +146,14 @@ public:
         }
     }
 
+    void OnRegisterCustomSchemes(CefRawPtr<CefSchemeRegistrar> registrar) override {
+        registrar->AddCustomScheme(
+            "app",
+            CEF_SCHEME_OPTION_STANDARD |
+            CEF_SCHEME_OPTION_SECURE |
+            CEF_SCHEME_OPTION_CORS_ENABLED);
+    }
+
 private:
     class BrowserProcessHandler final : public CefBrowserProcessHandler {
     public:
@@ -155,6 +164,7 @@ private:
         }
 
         void OnContextInitialized() override {
+            CefRegisterSchemeHandlerFactory("app", "" /*domain*/, new AppSchemeHandlerFactory());
             NativeBrowserDispatchToMain(^{
                 NotifyCEFContextReady();
             });

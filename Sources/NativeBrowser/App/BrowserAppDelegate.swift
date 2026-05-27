@@ -5,7 +5,7 @@ final class BrowserAppDelegate: NSObject, NSApplicationDelegate {
     private var windowController: BrowserWindowController?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        let initialURL = "https://www.apple.com"
+        let initialURL = "app://newtab"
         let browserHost: BrowserHosting
 
         #if CEF_ENABLED
