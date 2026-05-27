@@ -1,7 +1,7 @@
 import AppKit
 
 @MainActor
-final class BrowserWindowController: NSWindowController, NSToolbarDelegate, NSWindowDelegate {
+final class BrowserWindowController: NSWindowController, NSToolbarDelegate {
 
     // MARK: - Dependencies
     private let tabManager: TabManager
@@ -58,11 +58,8 @@ final class BrowserWindowController: NSWindowController, NSToolbarDelegate, NSWi
         window.center()
 
         super.init(window: window)
-        // NSWindowController is NOT automatically the window's delegate —
-        // set it explicitly so windowShouldClose(_:) actually fires.
-        window.delegate = self
-        // BrowserWindow.performKeyEquivalent → these closures. Catches
-        // Cmd+W/Cmd+T before any subview (including CEF) gets a chance.
+        // BrowserWindow handles its own NSWindowDelegate (windowShouldClose /
+        // windowWillClose). We just feed it the close/new tab closures.
         window.onCloseTab = { [weak self] in
             guard let self else { return }
             self.tabManager.closeTab(id: self.tabManager.activeTab.id)
@@ -84,26 +81,15 @@ final class BrowserWindowController: NSWindowController, NSToolbarDelegate, NSWi
     required init?(coder: NSCoder) { nil }
 
     override func close() {
+        NSLog("BrowserWindowController.close")
         if let m = keyMonitor { NSEvent.removeMonitor(m); keyMonitor = nil }
         for tab in tabManager.tabs { tab.browserHost.close() }
         super.close()
     }
 
-    // MARK: - Window delegate (NSWindowController is window's delegate)
-
-    /// Intercept Cmd+W. If the close request came from a Cmd+W keystroke,
-    /// route it to closeTab and refuse the window close. The red close
-    /// button generates no keyDown event, so it still passes through.
-    func windowShouldClose(_ sender: NSWindow) -> Bool {
-        if let event = NSApp.currentEvent,
-           event.type == .keyDown,
-           event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command,
-           event.charactersIgnoringModifiers?.lowercased() == "w" {
-            tabManager.closeTab(id: tabManager.activeTab.id)
-            return false
-        }
-        return true
-    }
+    // Window-close handling lives in BrowserWindow (NSWindowDelegate +
+    // close() override) — Chromium can call several close-related APIs
+    // that bypass the controller-level delegate.
 
     // MARK: - Keyboard shortcuts
 
@@ -268,8 +254,17 @@ final class BrowserWindowController: NSWindowController, NSToolbarDelegate, NSWi
         item.label = "Address"
         item.toolTip = "Search or enter URL"
         item.onSubmit = { [weak self] text in
+            guard let self else { return }
             guard let url = URLNormalizer.normalize(text) else { return }
-            self?.tabManager.activeTab.browserHost.load(url)
+            let activeTab = self.tabManager.activeTab
+            activeTab.browserHost.load(url)
+            // Hand focus to the page. Reason #1: ends search-field editing so
+            // addressItem.currentEditor() == nil — that's the guard the
+            // post-load auto-collapse in handleTabStateChanged(id:) checks.
+            // Without this, typing a URL + Enter in a fresh tab never collapses
+            // to a pill because the editor sticks around through page load.
+            // Reason #2: keys/scroll go to the page, not the chrome.
+            self.window?.makeFirstResponder(activeTab.browserHost.view)
         }
         // Suggestions popover intentionally not wired — will be reworked later.
         addressItem = item

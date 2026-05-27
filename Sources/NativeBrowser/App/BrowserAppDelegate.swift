@@ -43,10 +43,24 @@ final class BrowserAppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
-        true
+        // CRITICAL: must return false. When Chromium closes a browser
+        // (Cmd+W on a focused page input), NSApp incorrectly fires this
+        // delegate hook — even though our actual window is still on screen.
+        // Returning true here would terminate the app immediately. The red ×
+        // button is wired in BrowserWindow.init to explicitly call
+        // NSApp.terminate when clicked, so window-close → app-quit still
+        // works for the legitimate path.
+        NSLog("BrowserAppDelegate.applicationShouldTerminateAfterLastWindowClosed → false")
+        return false
+    }
+
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        NSLog("BrowserAppDelegate.applicationShouldTerminate")
+        return .terminateNow
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        NSLog("BrowserAppDelegate.applicationWillTerminate")
         windowController?.close()
 
         #if CEF_ENABLED

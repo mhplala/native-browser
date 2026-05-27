@@ -45,4 +45,29 @@ final class BrowserContainerView: NSView {
         super.viewDidMoveToWindow()
         bridge?.containerViewDidMoveToWindow()
     }
+
+    // MARK: - First responder forwarding
+    //
+    // BrowserWindowController programmatically focuses the active tab's web
+    // content via `window.makeFirstResponder(tab.browserHost.view)` on
+    // tab-switch and on active-pill click. `view` here is *this* container,
+    // not the CEF NSView — so without an accepts-first-responder override
+    // those calls fail silently and keyboard focus stays in the chrome
+    // (typed keys vanish, page scroll wheel hits no scroller). Accept, then
+    // hand off to the CEF subview in becomeFirstResponder so focus ends up
+    // where input actually needs to land.
+
+    override var acceptsFirstResponder: Bool { true }
+
+    override func becomeFirstResponder() -> Bool {
+        // The single subview here is CEF's native NSView (created by
+        // SetAsChild). Forward focus to it if it's mounted and willing —
+        // AppKit handles the re-entrant makeFirstResponder cleanly.
+        if let cefSubview = subviews.first(where: { $0.acceptsFirstResponder }),
+           let window = self.window,
+           window.firstResponder !== cefSubview {
+            return window.makeFirstResponder(cefSubview)
+        }
+        return super.becomeFirstResponder()
+    }
 }

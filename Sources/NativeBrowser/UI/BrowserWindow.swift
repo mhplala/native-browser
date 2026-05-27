@@ -1,35 +1,37 @@
 import AppKit
 
 /// NSWindow subclass that owns app-shortcut routing (Cmd+W, Cmd+T) and
-/// guards against Chromium's habit of calling `[window close]` directly
-/// when it processes Cmd+W in a focused page input.
+/// blocks the cascade where Chromium's accelerator handling triggers
+/// NSApp's "last window closed → terminate" path on Cmd+W.
 ///
-/// The Chromium event path on macOS, when the focused widget is inside
-/// the CEF child view, swallows the keyDown before our sendEvent or
-/// performKeyEquivalent overrides see it, then asynchronously calls
-/// `[window close]` with no enclosing event context. That bypasses
-/// `windowShouldClose:` too. The only place left to catch it is the
-/// final `close()` itself.
-///
-/// Strategy: refuse close() by default. Allowed paths must opt in:
-///   - performClose: (red × button)      → set flag, then call super
-///   - applicationWillTerminate (Cmd+Q)  → set flag once globally
+/// Defence-in-depth, applied in this order:
+///   1. sendEvent / performKeyEquivalent intercept Cmd+W early when
+///      AppKit dispatch is intact (loaded pages).
+///   2. close() refuses by default. The only paths that may set
+///      `allowClose = true` are a real mouseUp on the red × button
+///      (detected in windowShouldClose:) and the willTerminate
+///      notification (Cmd+Q).
+/// We deliberately do NOT rewire the red ×'s action — when we tried,
+/// Chromium triggered the rewired action programmatically and tore
+/// down the app. The mouseUp check is the only signal we can trust.
 @MainActor
-final class BrowserWindow: NSWindow {
-    /// Closure → controller's tab close. Pressed Cmd+W routes here.
+final class BrowserWindow: NSWindow, NSWindowDelegate {
+    /// Closure → controller's tab close. Cmd+W routes here.
     var onCloseTab: (() -> Void)?
     /// Closure → controller's create tab.
     var onNewTab: (() -> Void)?
 
-    /// Only set to true by performClose: (red ×) or the will-terminate
-    /// notification (Cmd+Q / app quit). Cleared after each close.
     private var allowClose = false
+    /// Set in windowShouldClose: when the close came from a real mouseUp
+    /// on the close button; checked in windowWillClose: to terminate the
+    /// app afterwards so red × keeps quitting the app like users expect.
+    private var userInitiatedClose = false
 
     override init(contentRect: NSRect, styleMask: NSWindow.StyleMask,
                   backing: NSWindow.BackingStoreType, defer flag: Bool) {
         super.init(contentRect: contentRect, styleMask: styleMask,
                    backing: backing, defer: flag)
-        // App-wide quit must let us close. Mark allowClose once.
+        delegate = self
         NotificationCenter.default.addObserver(
             self,
             selector: #selector(handleAppWillTerminate),
@@ -39,6 +41,7 @@ final class BrowserWindow: NSWindow {
     }
 
     @objc private func handleAppWillTerminate(_ n: Notification) {
+        NSLog("BrowserWindow.handleAppWillTerminate → allowClose=true")
         allowClose = true
     }
 
@@ -71,23 +74,42 @@ final class BrowserWindow: NSWindow {
         }
     }
 
-    // MARK: - Close gate
+    // MARK: - Window delegate — distinguish red × from Chromium's stray close
 
-    override func performClose(_ sender: Any?) {
-        // Legit user-initiated close (red × button, File > Close from the
-        // standard menu if any). Opens the gate.
-        allowClose = true
-        super.performClose(sender)
+    func windowShouldClose(_ sender: NSWindow) -> Bool {
+        // Real red × click: NSApp.currentEvent is a leftMouseUp at the
+        // moment the button fires its action. Chromium's programmatic
+        // close paths have either nil currentEvent or a keyDown.
+        if let event = NSApp.currentEvent,
+           event.type == .leftMouseUp || event.type == .leftMouseDown {
+            NSLog("BrowserWindow.windowShouldClose: real click → allow")
+            allowClose = true
+            userInitiatedClose = true
+            return true
+        }
+        NSLog("BrowserWindow.windowShouldClose: not a click (event=%@) → REFUSE",
+              NSApp.currentEvent.map { "\($0.type.rawValue)" } ?? "nil")
+        return false
     }
+
+    func windowWillClose(_ notification: Notification) {
+        if userInitiatedClose {
+            NSLog("BrowserWindow.windowWillClose → NSApp.terminate")
+            userInitiatedClose = false
+            NSApp.terminate(self)
+        }
+    }
+
+    // MARK: - Close gate
 
     override func close() {
         if allowClose {
+            NSLog("BrowserWindow.close ALLOWED")
             allowClose = false
             super.close()
             return
         }
-        // Almost certainly Chromium dispatching a stray close after it
-        // processed Cmd+W internally. Route to closeTab instead.
+        NSLog("BrowserWindow.close REFUSED → onCloseTab")
         onCloseTab?()
     }
 }

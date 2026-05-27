@@ -74,12 +74,20 @@ final class TabPillView: NSView {
     // MARK: - Hit-test: redirect label/icon hits to self (keep close button's own area)
 
     override func hitTest(_ point: NSPoint) -> NSView? {
+        // super.hitTest already returns nil when `point` is outside our frame,
+        // so by the time `hit` is non-nil and lands on a non-interactive
+        // subview we're guaranteed to be inside bounds. The old extra
+        // `bounds.contains(convert(point, from: superview))` check on top
+        // of that was redundant and easy to misread as a coord-space bug
+        // (NSView hitTest's `point` is in the SUPERVIEW's coords, not ours).
         let hit = super.hitTest(point)
-        // Non-interactive subviews: pass event to the pill itself
-        if hit === letterLabel || hit === titleLabel || hit === faviconView || hit === self {
-            return bounds.contains(convert(point, from: superview)) ? self : nil
+        // Redirect non-interactive subview hits back to self so mouseDown
+        // lands on the pill (otherwise NSTextField/NSImageView eats it).
+        // closeButton (and nil) pass through unchanged.
+        if hit === letterLabel || hit === titleLabel || hit === faviconView {
+            return self
         }
-        return hit  // closeButton or nil
+        return hit
     }
 
     // MARK: - Mouse events

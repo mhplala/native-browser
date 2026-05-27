@@ -16,6 +16,7 @@ void NativeBrowserClient::OnAfterCreated(CefRefPtr<CefBrowser> browser) {
 }
 
 void NativeBrowserClient::OnBeforeClose(CefRefPtr<CefBrowser> browser) {
+    NSLog(@"NativeBrowserCEF OnBeforeClose browserId=%d", browser ? browser->GetIdentifier() : -1);
     CefRefPtr<CefBrowser> browserCopy = browser;
     DispatchToBridge(^(CEFBrowserBridge *bridge) {
         [bridge detachBrowser:browserCopy];
