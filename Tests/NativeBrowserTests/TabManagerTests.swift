@@ -6,6 +6,8 @@ final class FakeBrowserHost: BrowserHosting {
     let view: NSView = NSView()
     var currentState: BrowserState = .initial
     var stateDidChange: (@MainActor (BrowserState) -> Void)?
+    var faviconDidUpdate: (@MainActor (NSImage?, String) -> Void)?
+    var openInNewTab: (@MainActor (String) -> Void)?
     var loadedURL: String?
     var closeCalled = false
     func load(_ input: String) { loadedURL = input }

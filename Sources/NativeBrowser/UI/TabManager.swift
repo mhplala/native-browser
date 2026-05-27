@@ -34,12 +34,12 @@ final class TabManager {
         host.stateDidChange = { [weak self] state in
             self?.updateState(state, for: id)
         }
-        // Wire favicon updates (ChromiumBrowserHost only; EmptyBrowserHost is a no-op)
-        (host as? ChromiumBrowserHost)?.faviconDidUpdate = { [weak self] image, url in
+        // Wire favicon updates (no-op on EmptyBrowserHost)
+        host.faviconDidUpdate = { [weak self] image, url in
             self?.updateFavicon(image, url: url, for: id)
         }
-        // Route popup/target="_blank" to a new tab
-        (host as? ChromiumBrowserHost)?.openInNewTab = { [weak self] url in
+        // Route popup/target="_blank" to a new tab (no-op on EmptyBrowserHost)
+        host.openInNewTab = { [weak self] url in
             self?.createTab(url: url)
         }
         tabs.append(item)

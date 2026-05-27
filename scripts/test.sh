@@ -48,3 +48,17 @@ swiftc \
   "$ROOT_DIR/Tests/NativeBrowserTests/SuggestionsServiceTests.swift" \
   -o "$BUILD_DIR/SuggestionsServiceTests"
 "$BUILD_DIR/SuggestionsServiceTests"
+
+# TabManagerTests: tab lifecycle — create/activate/close/state/favicon.
+# Uses EmptyBrowserHost stub; no CEF dependency.
+swiftc \
+  -swift-version 6 \
+  -framework AppKit \
+  "$ROOT_DIR/Sources/NativeBrowser/Core/BrowserState.swift" \
+  "$ROOT_DIR/Sources/NativeBrowser/Core/URLNormalizer.swift" \
+  "$ROOT_DIR/Sources/NativeBrowser/Chromium/BrowserHosting.swift" \
+  "$ROOT_DIR/Sources/NativeBrowser/Chromium/EmptyBrowserHost.swift" \
+  "$ROOT_DIR/Sources/NativeBrowser/UI/TabManager.swift" \
+  "$ROOT_DIR/Tests/NativeBrowserTests/TabManagerTests.swift" \
+  -o "$BUILD_DIR/TabManagerTests"
+"$BUILD_DIR/TabManagerTests"

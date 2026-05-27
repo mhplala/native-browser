@@ -69,12 +69,12 @@ the CEF wrapper library locally.
   `<input>` fields — all inherited from Chromium's child-window
   integration.
 - Window resize reflow, navigation buttons (Back / Forward / Reload).
+- **Multi-tab**: Cmd+T new tab, Cmd+W close, Cmd+1..9 switch. Inactive tabs appear
+  as native Tahoe pill items left of the address bar (favicon + title, hover ×).
+  `target="_blank"` and `window.open()` open in a new tab. Last tab is permanent.
 
 ## Deferred (out of scope, in priority order)
 
-- **Multi-tab support** — Next spec. Tab strip, per-tab state, Cmd+T /
-  Cmd+W / Cmd+1..9 shortcuts. Popups currently load in the current
-  window; once multi-tab lands, `target="_blank"` becomes "new tab".
 - Bookmarks UI
 - Settings panel
 - Clear-history menu item

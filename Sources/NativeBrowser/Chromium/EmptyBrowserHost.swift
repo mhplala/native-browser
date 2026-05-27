@@ -7,6 +7,8 @@ final class EmptyBrowserHost: BrowserHosting {
         state
     }
     var stateDidChange: (@MainActor (BrowserState) -> Void)?
+    var faviconDidUpdate: (@MainActor (NSImage?, String) -> Void)?
+    var openInNewTab: (@MainActor (String) -> Void)?
 
     private let titleLabel = NSTextField(labelWithString: "Chromium will appear here after CEF is connected.")
     private var state = BrowserState.initial {
