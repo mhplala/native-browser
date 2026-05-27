@@ -44,7 +44,10 @@ final class BrowserWindowController: NSWindowController, NSToolbarDelegate {
         window.minSize = NSSize(width: 760, height: 480)
         window.title = "Native Browser"
         if #available(macOS 11.0, *) {
-            window.toolbarStyle = .unified
+            // unifiedCompact collapses the empty title-bar row that .unified
+            // leaves above the toolbar items, so the pills are vertically
+            // centered in the toolbar instead of riding the top edge.
+            window.toolbarStyle = .unifiedCompact
             // Kill the hairline / shadow between toolbar and content.
             // Replaces the deprecated NSToolbar.showsBaselineSeparator path
             // (which macOS 15 ignores).
