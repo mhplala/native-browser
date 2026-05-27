@@ -17,9 +17,10 @@ final class BrowserWindowController: NSWindowController, NSToolbarDelegate {
     private var backButton: NSButton!
     private var forwardButton: NSButton!
     private var reloadButton: NSButton!
-    private var addressField: NSTextField!
+    private var addressField: AddressBarField!
     private var newTabButton: NSButton!
     private var menuButton: NSButton!
+    private var keyMonitor: Any?
 
     init(browserHost: BrowserHosting) {
         self.browserHost = browserHost
@@ -43,7 +44,20 @@ final class BrowserWindowController: NSWindowController, NSToolbarDelegate {
 
     required init?(coder: NSCoder) { nil }
 
+    override func windowDidLoad() {
+        super.windowDidLoad()
+        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            if event.modifierFlags.contains(.command),
+               event.charactersIgnoringModifiers?.lowercased() == "l" {
+                self?.addressField?.focusForEditing()
+                return nil  // consume
+            }
+            return event
+        }
+    }
+
     override func close() {
+        if let m = keyMonitor { NSEvent.removeMonitor(m); keyMonitor = nil }
         browserHost.close()
         super.close()
     }
@@ -95,14 +109,11 @@ final class BrowserWindowController: NSWindowController, NSToolbarDelegate {
 
     private func makeAddressItem() -> NSToolbarItem {
         let item = NSToolbarItem(itemIdentifier: Item.address)
-        let field = NSTextField()
-        field.placeholderString = "Search or enter URL"
-        field.font = .systemFont(ofSize: 13)
-        field.target = self
-        field.action = #selector(submitAddress)
-        field.bezelStyle = .roundedBezel
-        field.cell?.usesSingleLineMode = true
-        field.cell?.lineBreakMode = .byTruncatingTail
+        let field = AddressBarField()
+        field.onSubmit = { [weak self] text in
+            guard let url = URLNormalizer.normalize(text) else { return }
+            self?.browserHost.load(url)
+        }
         addressField = field
         item.view = field
         item.minSize = NSSize(width: 200, height: 24)
@@ -155,11 +166,6 @@ final class BrowserWindowController: NSWindowController, NSToolbarDelegate {
         }
     }
     @objc private func openNewTabPage() { browserHost.load("app://newtab") }
-    @objc private func submitAddress() {
-        let value = addressField.stringValue
-        guard let url = URLNormalizer.normalize(value) else { return }
-        browserHost.load(url)
-    }
     @objc private func showMenu(_ sender: NSButton) {
         let menu = NSMenu()
         menu.addItem(withTitle: "About NativeBrowser", action: #selector(showAbout), keyEquivalent: "")
