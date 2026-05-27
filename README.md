@@ -1,6 +1,18 @@
 # Native Browser
 
-A lightweight macOS browser shell with Swift/AppKit chrome and Chromium rendering through CEF.
+A lightweight macOS browser shell with Swift/AppKit chrome and Chromium
+rendering through CEF 148 in off-screen-rendering (OSR) mode.
+
+## Architecture
+
+OSR: CEF runs headless and paints into a host-provided BGRA buffer; the
+Swift `OSRRenderingView` blits each buffer to a `CALayer` and forwards
+NSEvents back into CEF via `CefBrowserHost::SendXxx`. A multi-helper
+bundle layout (Helper / Helper (Renderer) / Helper (GPU) / Helper
+(Plugin) / Helper (Alerts)) is required for CEF 148 to spawn the renderer
+subprocess on macOS. See
+`docs/superpowers/specs/2026-05-26-cef-osr-migration-design.md` for the
+design rationale.
 
 ## Build Without CEF
 
@@ -10,7 +22,7 @@ A lightweight macOS browser shell with Swift/AppKit chrome and Chromium renderin
 open Build/NativeBrowser.app
 ```
 
-This runs the native window and toolbar with the empty browser host.
+Native window and toolbar with an empty browser host — no rendering.
 
 ## Build With CEF
 
@@ -20,14 +32,29 @@ This runs the native window and toolbar with the empty browser host.
 open Build/NativeBrowser.app
 ```
 
-The first CEF setup downloads a large archive into `Vendor/CEF/`, then builds the CEF wrapper library locally.
+The first CEF bootstrap downloads ~700 MB into `Vendor/CEF/` and builds
+the CEF wrapper library locally.
 
-## MVP Checks
+## What works (MVP)
 
-- The app opens a native macOS window.
-- The toolbar uses a transparent titlebar area and native material background.
-- The default page is `https://www.apple.com`.
-- Typing `https://example.com` navigates to that URL.
-- Typing `swift cef browser` navigates to DuckDuckGo search.
-- Back, Forward, Reload, and Stop update from CEF state.
-- A bad domain shows a readable native error message.
+- Apple.com (and arbitrary URLs from the address bar) render correctly,
+  HiDPI-sharp on Retina
+- Mouse clicks navigate links and focus form fields
+- Trackpad scroll scrolls the page
+- Keyboard input (ASCII, arrows, return, delete, modifiers)
+- Window resize reflows the page
+- Back / Forward / Reload / Stop buttons
+- A bad domain shows a readable native error message
+
+## Deferred (out of MVP scope)
+
+- IME / Chinese / Japanese input methods
+- Clipboard (Cmd+C / Cmd+V interop with NSPasteboard)
+- Drag-and-drop
+- Right-click context menu
+- `target="_blank"` / `window.open` popups
+- Pinch / two-finger zoom gestures
+- Touch Bar
+- Accelerated paint (IOSurface / `OnAcceleratedPaint`) — current path is
+  software paint capped near 60Hz
+- Spellcheck, PDF viewer

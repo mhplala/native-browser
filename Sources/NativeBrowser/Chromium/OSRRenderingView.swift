@@ -99,7 +99,7 @@ final class OSRRenderingView: NSView, @preconcurrency OSRRenderingViewProtocol {
         static let isRight: UInt32       = 1 << 11
     }
 
-    fileprivate func cefModifiers(from event: NSEvent) -> UInt32 {
+    internal func cefModifiers(from event: NSEvent) -> UInt32 {
         var flags: UInt32 = 0
         let m = event.modifierFlags
         if m.contains(.capsLock) { flags |= CefEventFlags.capsLockOn }
