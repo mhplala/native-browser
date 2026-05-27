@@ -1,10 +1,15 @@
 import Foundation
 
+@MainActor
+protocol HistorySourceProtocol {
+    func suggestions(for query: String, limit: Int) -> [Suggestion]
+}
+
 /// Adapts HistoryStore rows into Suggestion values for the autocomplete
 /// merger. Pure adapter — no caching, no extra logic. Synchronous and
 /// runs on the main actor.
 @MainActor
-final class HistorySource {
+final class HistorySource: HistorySourceProtocol {
     private let store: HistoryStore
 
     init(store: HistoryStore) {

@@ -59,3 +59,15 @@ swiftc \
   "$ROOT_DIR/Tests/NativeBrowserTests/DDGSourceTests.swift" \
   -o "$BUILD_DIR/DDGSourceTests"
 "$BUILD_DIR/DDGSourceTests"
+
+# SuggestionsServiceTests: merge + debounce logic, fakes for history+DDG.
+swiftc \
+  -swift-version 6 \
+  "$ROOT_DIR/Sources/NativeBrowser/Suggestions/Suggestion.swift" \
+  "$ROOT_DIR/Sources/NativeBrowser/Suggestions/DDGSource.swift" \
+  "$ROOT_DIR/Sources/NativeBrowser/Suggestions/HistorySource.swift" \
+  "$ROOT_DIR/Sources/NativeBrowser/History/HistoryStore.swift" \
+  "$ROOT_DIR/Sources/NativeBrowser/Suggestions/SuggestionsService.swift" \
+  "$ROOT_DIR/Tests/NativeBrowserTests/SuggestionsServiceTests.swift" \
+  -o "$BUILD_DIR/SuggestionsServiceTests"
+"$BUILD_DIR/SuggestionsServiceTests"
