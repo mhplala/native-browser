@@ -72,6 +72,16 @@ void NativeBrowserClient::OnAddressChange(CefRefPtr<CefBrowser> browser,
     });
 }
 
+void NativeBrowserClient::OnFaviconURLChange(CefRefPtr<CefBrowser> browser,
+                                              const std::vector<CefString>& icon_urls) {
+    if (icon_urls.empty()) return;
+    NSString *urlStr = NSStringFromCefString(icon_urls.front());
+    DispatchToBridge(^(CEFBrowserBridge *bridge) {
+        id<CEFBrowserBridgeDelegate> delegate = bridge.delegate;
+        [delegate browserBridgeDidChangeFaviconURL:urlStr];
+    });
+}
+
 void NativeBrowserClient::OnLoadingStateChange(CefRefPtr<CefBrowser> browser,
                                                bool isLoading,
                                                bool canGoBack,

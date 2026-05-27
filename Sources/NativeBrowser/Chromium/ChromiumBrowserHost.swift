@@ -7,6 +7,9 @@ final class ChromiumBrowserHost: NSObject, BrowserHosting, CEFBrowserBridgeDeleg
         state
     }
     var stateDidChange: (@MainActor (BrowserState) -> Void)?
+    /// Delivers a resized 16×16 favicon image (or nil on fetch failure) + source URL.
+    /// Wired by TabManager.createTab to update the tab's pill icon.
+    var faviconDidUpdate: (@MainActor (NSImage?, String) -> Void)?
 
     private let bridge: CEFBrowserBridge
     private let historyStore: HistoryStore?
@@ -141,6 +144,36 @@ final class ChromiumBrowserHost: NSObject, BrowserHosting, CEFBrowserBridgeDeleg
                 $0.loadingProgress = nil
             }
         }
+    }
+
+    nonisolated func browserBridgeDidChangeFaviconURL(_ faviconURL: String) {
+        Task { @MainActor [weak self] in
+            guard let self, let url = URL(string: faviconURL) else { return }
+            await self.fetchAndDeliverFavicon(from: url, originalURL: faviconURL)
+        }
+    }
+
+    private func fetchAndDeliverFavicon(from url: URL, originalURL: String) async {
+        do {
+            let (data, _) = try await URLSession.shared.data(from: url)
+            guard let image = NSImage(data: data) else { return }
+            let icon = resizedFavicon(image)
+            faviconDidUpdate?(icon, originalURL)
+        } catch {
+            faviconDidUpdate?(nil, originalURL)
+        }
+    }
+
+    private func resizedFavicon(_ image: NSImage) -> NSImage {
+        let size = NSSize(width: 16, height: 16)
+        let result = NSImage(size: size)
+        result.lockFocus()
+        image.draw(in: NSRect(origin: .zero, size: size),
+                   from: NSRect(origin: .zero, size: image.size),
+                   operation: .copy,
+                   fraction: 1)
+        result.unlockFocus()
+        return result
     }
 
     nonisolated func recordVisit(_ url: String, title: String) {

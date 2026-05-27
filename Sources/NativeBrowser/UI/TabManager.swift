@@ -34,6 +34,10 @@ final class TabManager {
         host.stateDidChange = { [weak self] state in
             self?.updateState(state, for: id)
         }
+        // Wire favicon updates (ChromiumBrowserHost only; EmptyBrowserHost is a no-op)
+        (host as? ChromiumBrowserHost)?.faviconDidUpdate = { [weak self] image, url in
+            self?.updateFavicon(image, url: url, for: id)
+        }
         tabs.append(item)
         activateInternal(index: tabs.count - 1)
         onTabsChanged?()

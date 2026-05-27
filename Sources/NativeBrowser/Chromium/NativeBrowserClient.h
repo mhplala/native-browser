@@ -51,6 +51,8 @@ public:
     void OnAddressChange(CefRefPtr<CefBrowser> browser,
                          CefRefPtr<CefFrame> frame,
                          const CefString &url) override;
+    void OnFaviconURLChange(CefRefPtr<CefBrowser> browser,
+                            const std::vector<CefString>& icon_urls) override;
 
     // CefLoadHandler
     void OnLoadingStateChange(CefRefPtr<CefBrowser> browser,
