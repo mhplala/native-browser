@@ -1,6 +1,7 @@
 // CefClient aggregate for the bridge. Aggregates LifeSpan / Load / Display
-// / Request / Render handlers in one class so a single instance services
-// all of CEF's per-browser callback channels.
+// / Request handlers in one class so a single instance services all of
+// CEF's per-browser callback channels. Render handler isn't here —
+// child-window mode renders natively (no OnPaint).
 //
 // Lives in its own translation unit (NativeBrowserClient.mm) to keep
 // CEFBridge.mm focused on the Obj-C bridge facade.
@@ -13,15 +14,13 @@
 #include "include/cef_display_handler.h"
 #include "include/cef_life_span_handler.h"
 #include "include/cef_load_handler.h"
-#include "include/cef_render_handler.h"
 #include "include/cef_request_handler.h"
 
 class NativeBrowserClient final : public CefClient,
                                   public CefLifeSpanHandler,
                                   public CefLoadHandler,
                                   public CefDisplayHandler,
-                                  public CefRequestHandler,
-                                  public CefRenderHandler {
+                                  public CefRequestHandler {
 public:
     explicit NativeBrowserClient(CEFBrowserBridge *bridge);
 
@@ -29,25 +28,6 @@ public:
     CefRefPtr<CefRequestHandler> GetRequestHandler() override { return this; }
     CefRefPtr<CefLoadHandler> GetLoadHandler() override { return this; }
     CefRefPtr<CefDisplayHandler> GetDisplayHandler() override { return this; }
-    CefRefPtr<CefRenderHandler> GetRenderHandler() override { return this; }
-
-    // CefRenderHandler — OSR pipeline.
-    bool GetRootScreenRect(CefRefPtr<CefBrowser> browser, CefRect& rect) override;
-    void GetViewRect(CefRefPtr<CefBrowser> browser, CefRect& rect) override;
-    bool GetScreenPoint(CefRefPtr<CefBrowser> browser,
-                        int viewX,
-                        int viewY,
-                        int& screenX,
-                        int& screenY) override;
-    bool GetScreenInfo(CefRefPtr<CefBrowser> browser, CefScreenInfo& info) override;
-    void OnPopupShow(CefRefPtr<CefBrowser> browser, bool show) override;
-    void OnPopupSize(CefRefPtr<CefBrowser> browser, const CefRect& rect) override;
-    void OnPaint(CefRefPtr<CefBrowser> browser,
-                 PaintElementType type,
-                 const RectList& dirtyRects,
-                 const void* buffer,
-                 int width,
-                 int height) override;
 
     // CefLifeSpanHandler
     void OnAfterCreated(CefRefPtr<CefBrowser> browser) override;
