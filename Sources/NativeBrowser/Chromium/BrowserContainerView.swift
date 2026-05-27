@@ -16,8 +16,9 @@ final class BrowserContainerView: NSView {
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
-        wantsLayer = true
-        layer?.backgroundColor = NSColor.windowBackgroundColor.cgColor
+        // No explicit background — any tiny gap between this container and the
+        // CEF child surface should show the window's natural backing, not an
+        // extra grey band.
         autoresizesSubviews = true
     }
 
