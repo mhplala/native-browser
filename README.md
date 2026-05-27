@@ -14,6 +14,14 @@ subprocess on macOS. See
 `docs/superpowers/specs/2026-05-26-cef-osr-migration-design.md` for the
 design rationale.
 
+The shell uses a native `NSToolbar(.unifiedCompact)`. The address bar is
+a custom `AddressBarField` (`NSTextField` subclass) that drives a
+floating `SuggestionsPopover` mixing local SQLite history with
+DuckDuckGo Autocomplete results. The new-tab page is HTML served by an
+internal `app://` CEF scheme handler from bundled resources. See
+`docs/superpowers/specs/2026-05-27-toolbar-newtab-autocomplete-design.md`
+for the chrome design.
+
 ## Build Without CEF
 
 ```bash
@@ -37,24 +45,38 @@ the CEF wrapper library locally.
 
 ## What works (MVP)
 
-- Apple.com (and arbitrary URLs from the address bar) render correctly,
-  HiDPI-sharp on Retina
-- Mouse clicks navigate links and focus form fields
-- Trackpad scroll scrolls the page
-- Keyboard input (ASCII, arrows, return, delete, modifiers)
-- Window resize reflows the page
-- Back / Forward / Reload / Stop buttons
-- A bad domain shows a readable native error message
+- App opens to a refined HTML new-tab page (`app://newtab`): time-of-day
+  greeting + single search field, pure white background.
+- Native `NSToolbar(.unifiedCompact)` chrome: Back / Forward / Reload
+  (toggles to Stop while loading) / Address bar / New Tab (⨁) / Menu (⋯).
+- Address bar autocomplete: local SQLite history + DuckDuckGo
+  Autocomplete API, 150 ms debounce, ↑ ↓ Enter Esc Tab keyboard
+  navigation, click-to-commit, Cmd+L global focus.
+- URL Normalizer routes URL-like inputs as URLs (recognizing `http`,
+  `https`, and the internal `app` scheme) and any other text to a
+  DuckDuckGo search.
+- Visited URLs persist into
+  `~/Library/Application Support/NativeBrowser/history.sqlite` and feed
+  the autocomplete dropdown.
+- 120 Hz ProMotion scroll, HiDPI Retina render, mouse / keyboard input,
+  window resize reflow, navigation buttons (from the OSR migration).
 
 ## Deferred (out of MVP scope)
 
-- IME / Chinese / Japanese input methods
+- Multi-tab support — Spec 2
+- Sidebar / tab groups — Spec 2
+- Bookmarks UI
+- Settings panel
+- Clear-history menu item
+- Private / incognito mode
+- IME / Chinese / Japanese input methods in the address bar
 - Clipboard (Cmd+C / Cmd+V interop with NSPasteboard)
 - Drag-and-drop
 - Right-click context menu
 - `target="_blank"` / `window.open` popups
 - Pinch / two-finger zoom gestures
 - Touch Bar
+- Dark-mode adaptation for the new-tab page (stays pure white)
 - Accelerated paint (IOSurface / `OnAcceleratedPaint`) — current path is
-  software paint capped near 60Hz
+  software paint
 - Spellcheck, PDF viewer
