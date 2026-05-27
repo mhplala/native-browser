@@ -42,3 +42,11 @@ swiftc \
   "$CEF_BRIDGE_STUB_OBJ" \
   -o "$BUILD_DIR/OSRInputTranslationTests"
 "$BUILD_DIR/OSRInputTranslationTests"
+
+# HistoryStoreTests: pure SQLite plumbing, no CEF dependency.
+swiftc \
+  -swift-version 6 \
+  "$ROOT_DIR/Sources/NativeBrowser/History/HistoryStore.swift" \
+  "$ROOT_DIR/Tests/NativeBrowserTests/HistoryStoreTests.swift" \
+  -o "$BUILD_DIR/HistoryStoreTests"
+"$BUILD_DIR/HistoryStoreTests"

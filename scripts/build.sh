@@ -167,6 +167,7 @@ if [[ "$WITH_CEF" == "1" ]]; then
     -Xlinker -lc++ \
     -import-objc-header "$ROOT_DIR/Sources/NativeBrowser/Chromium/CEFBridge.h" \
     "$ROOT_DIR/Sources/NativeBrowser/Core/"*.swift \
+    "$ROOT_DIR/Sources/NativeBrowser/History/"*.swift \
     "$ROOT_DIR/Sources/NativeBrowser/Suggestions/"*.swift \
     "$ROOT_DIR/Sources/NativeBrowser/Chromium/BrowserHosting.swift" \
     "$ROOT_DIR/Sources/NativeBrowser/Chromium/EmptyBrowserHost.swift" \
@@ -184,6 +185,7 @@ else
     -target "$SWIFT_TARGET" \
     -framework AppKit \
     "$ROOT_DIR/Sources/NativeBrowser/Core/"*.swift \
+    "$ROOT_DIR/Sources/NativeBrowser/History/"*.swift \
     "$ROOT_DIR/Sources/NativeBrowser/Suggestions/"*.swift \
     "$ROOT_DIR/Sources/NativeBrowser/Chromium/BrowserHosting.swift" \
     "$ROOT_DIR/Sources/NativeBrowser/Chromium/EmptyBrowserHost.swift" \
