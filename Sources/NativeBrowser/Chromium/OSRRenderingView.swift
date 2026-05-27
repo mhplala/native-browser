@@ -246,7 +246,12 @@ final class OSRRenderingView: NSView, @preconcurrency OSRRenderingViewProtocol {
         let wvk = windowsKeyCode(from: event)
         let ch = firstUTF16(event.characters)
         let unmodCh = firstUTF16(event.charactersIgnoringModifiers)
-        let isSystem = event.modifierFlags.contains(.command)
+
+        // is_system_key is a Windows concept (Alt-key menu activation). On
+        // macOS it is always false — see cefclient's osr_window_mac.mm. The
+        // previous mapping of "Cmd held" to is_system_key=true confused
+        // Chromium's shortcut handling and would mis-route Cmd+letter combos
+        // once clipboard/IME lands.
 
         // RAWKEYDOWN first — needed for shortcut detection and focus moves.
         bridge?.sendKeyEvent(.rawKeyDown,
@@ -255,7 +260,7 @@ final class OSRRenderingView: NSView, @preconcurrency OSRRenderingViewProtocol {
                              nativeKeyCode: Int32(event.keyCode),
                              windowsKeyCode: wvk,
                              modifiers: modifiers,
-                             isSystemKey: isSystem)
+                             isSystemKey: false)
 
         // CHAR follows for text-input commit. Skip if no printable char.
         if ch != 0 {
@@ -265,7 +270,7 @@ final class OSRRenderingView: NSView, @preconcurrency OSRRenderingViewProtocol {
                                  nativeKeyCode: Int32(event.keyCode),
                                  windowsKeyCode: wvk,
                                  modifiers: modifiers,
-                                 isSystemKey: isSystem)
+                                 isSystemKey: false)
         }
     }
 
@@ -276,7 +281,7 @@ final class OSRRenderingView: NSView, @preconcurrency OSRRenderingViewProtocol {
                              nativeKeyCode: Int32(event.keyCode),
                              windowsKeyCode: windowsKeyCode(from: event),
                              modifiers: cefModifiers(from: event),
-                             isSystemKey: event.modifierFlags.contains(.command))
+                             isSystemKey: false)
     }
 
     override func flagsChanged(with event: NSEvent) {
