@@ -297,32 +297,45 @@ final class BrowserWindowController: NSWindowController, NSToolbarDelegate {
 
     private func handleTabStateChanged(id: UUID) {
         guard let tab = tabManager.tabs.first(where: { $0.id == id }) else { return }
+        let toolbar = window?.toolbar
 
         if id == tabManager.activeTab.id {
             apply(tab.state)
 
-            // Auto-collapse: genuine loading→loaded transition on a real URL.
-            // wasLoading guards against re-collapsing when the user manually expands
-            // with Cmd+L while a page is already loaded.
+            // Auto-collapse: fire ONLY when a real http/https page finishes loading.
+            // Guarding on http/https (not just !app://) prevents false triggers when
+            // CEF reports intermediate URLs like "about:blank" during custom-scheme loads.
+            let url = tab.state.displayURL
+            let isRealWebPage = url.hasPrefix("https://") || url.hasPrefix("http://")
             if tab.wasLoading && !tab.state.isLoading,
                tab.isAddressExpanded,
                addressItem?.currentEditor() == nil,
-               !tab.state.displayURL.hasPrefix("app://"),
-               !tab.state.displayURL.isEmpty {
+               isRealWebPage {
                 tabManager.setAddressExpanded(false, for: id)
-                // setAddressExpanded → onTabStateChanged → back into this method,
-                // which will run reconcileToolbar on the next call.
+                // setAddressExpanded fires onTabStateChanged again, which will
+                // hit the structural-mismatch branch below and call reconcileToolbar.
                 return
             }
 
-            reconcileToolbar()
-        } else {
-            // Update existing inactive pill in-place
-            guard let toolbar = window?.toolbar else { return }
-            let pillID = pillIdentifier(for: id)
-            if let item = toolbar.items.first(where: { $0.itemIdentifier == pillID }) as? TabPillItem {
-                item.configure(with: tab)
+            // Reconcile only when the toolbar structure is out of sync with the
+            // tab's expand state. Avoids thrashing pills on every title/URL update.
+            let addressInToolbar = toolbar?.items.contains { $0.itemIdentifier == Item.address } ?? false
+            if addressInToolbar != tab.isAddressExpanded {
+                reconcileToolbar()
+            } else if !tab.isAddressExpanded {
+                // Active tab is collapsed; update its pill content in-place.
+                let pillID = pillIdentifier(for: id)
+                (toolbar?.items.first { $0.itemIdentifier == pillID } as? TabPillItem)?
+                    .configure(with: tab)
             }
+            // If addressInToolbar == isAddressExpanded == true:
+            // apply() already pushed the new URL/title into addressItem; nothing structural to do.
+
+        } else {
+            // Inactive tab: update its pill content in-place.
+            let pillID = pillIdentifier(for: id)
+            (toolbar?.items.first { $0.itemIdentifier == pillID } as? TabPillItem)?
+                .configure(with: tab)
         }
     }
 
