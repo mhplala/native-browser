@@ -52,16 +52,37 @@ final class TabPillView: NSView {
 
     // MARK: - Public API
 
+    /// Last-applied values — used to skip redundant NSTextField /
+    /// NSImageView writes on every CEF state push. configure(with:) gets
+    /// called from `handleTabStateChanged`, which fires many times per
+    /// second during a load. Re-assigning the same NSImage / stringValue
+    /// is a small redraw, but multiplied by every pill + every callback
+    /// it shows up as a perceptible toolbar flicker.
+    private var lastShortTitle: String?
+    private var lastLetter: String?
+    private var lastFavicon: NSImage?
+
     func configure(title: String, favicon: NSImage?, tabID: UUID) {
-        titleLabel.stringValue = shortTitle(from: title)
+        let short = shortTitle(from: title)
+        if lastShortTitle != short {
+            titleLabel.stringValue = short
+            lastShortTitle = short
+        }
         if let img = favicon {
-            faviconView.image = img
-            faviconView.isHidden  = false
-            letterLabel.isHidden  = true
+            if lastFavicon !== img {
+                faviconView.image = img
+                lastFavicon = img
+            }
+            if faviconView.isHidden { faviconView.isHidden = false }
+            if !letterLabel.isHidden { letterLabel.isHidden = true }
         } else {
-            faviconView.isHidden  = true
-            letterLabel.stringValue = firstLetter(from: title)
-            letterLabel.isHidden  = false
+            if !faviconView.isHidden { faviconView.isHidden = true }
+            let letter = firstLetter(from: title)
+            if lastLetter != letter {
+                letterLabel.stringValue = letter
+                lastLetter = letter
+            }
+            if letterLabel.isHidden { letterLabel.isHidden = false }
         }
     }
 

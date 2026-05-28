@@ -29,6 +29,25 @@ final class BrowserWindowController: NSWindowController, NSToolbarDelegate {
     private var bookmarkItem: NSToolbarItem?
     private var addressItem: AddressToolbarItem!
 
+    // MARK: - Last-applied chrome state (anti-flicker)
+    //
+    // CEF pushes state callbacks (load progress, title, favicon, address)
+    // many times per second during a navigation. `apply(_:)` used to
+    // unconditionally re-assign every toolbar item's image / isEnabled
+    // / title on each call — NSToolbarItem triggers a redraw on image
+    // assignment regardless of whether the new image is "the same"
+    // glyph as the old one, producing a visible flicker on the
+    // back/forward/reload/bookmark icons during page loads.
+    // We dedupe by remembering what we last wrote and only assigning
+    // when something actually changed. Strings + Bool only — easy
+    // Equatable compares, no risk of false-positive caching.
+    private var lastTitle: String?
+    private var lastBackEnabled: Bool?
+    private var lastForwardEnabled: Bool?
+    private var lastReloadSymbol: String?
+    private var lastBookmarkEnabled: Bool?
+    private var lastBookmarkSymbol: String?
+
     // MARK: - View management
     /// Maps tab ID → BrowserContainerView so we can show/hide on tab switch.
     private var tabViews: [UUID: NSView] = [:]
@@ -653,13 +672,34 @@ final class BrowserWindowController: NSWindowController, NSToolbarDelegate {
     }
 
     private func apply(_ state: BrowserState) {
-        window?.title = state.title.isEmpty ? "Native Browser" : state.title
-        backItem?.isEnabled = state.canGoBack
-        forwardItem?.isEnabled = state.canGoForward
-        let symbol = state.isLoading ? "xmark" : "arrow.clockwise"
-        reloadItem?.image = NSImage(systemSymbolName: symbol, accessibilityDescription: "Reload")
+        // Memoize every chrome write — see lastTitle/etc. doc above.
+        // CEF fires state callbacks at ~10-30Hz during page load and even
+        // re-assigning the same NSImage instance triggers an NSToolbarItem
+        // redraw, which is the flicker source.
+        let newTitle = state.title.isEmpty ? "Native Browser" : state.title
+        if lastTitle != newTitle {
+            window?.title = newTitle
+            lastTitle = newTitle
+        }
+        if lastBackEnabled != state.canGoBack {
+            backItem?.isEnabled = state.canGoBack
+            lastBackEnabled = state.canGoBack
+        }
+        if lastForwardEnabled != state.canGoForward {
+            forwardItem?.isEnabled = state.canGoForward
+            lastForwardEnabled = state.canGoForward
+        }
+        let reloadSymbol = state.isLoading ? "xmark" : "arrow.clockwise"
+        if lastReloadSymbol != reloadSymbol {
+            reloadItem?.image = NSImage(systemSymbolName: reloadSymbol,
+                                        accessibilityDescription: "Reload")
+            lastReloadSymbol = reloadSymbol
+        }
         if addressItem?.currentEditor() == nil {
-            addressItem?.stringValue = addressBarText(for: state)
+            let text = addressBarText(for: state)
+            if addressItem?.stringValue != text {
+                addressItem?.stringValue = text
+            }
         }
         refreshBookmarkButton()
         updateProgressBar(state)
@@ -732,14 +772,25 @@ final class BrowserWindowController: NSWindowController, NSToolbarDelegate {
     /// Swap the bookmark button's icon between outline / filled to mirror
     /// whether the active tab's URL is already bookmarked. Disabled when
     /// there's nothing savable (newtab, blank).
+    ///
+    /// Memoized via lastBookmarkEnabled / lastBookmarkSymbol: this gets
+    /// called from `apply(_:)` which itself fires on every CEF state push
+    /// (10-30Hz during navigation). Unconditional image re-assignment
+    /// here was the most visible source of the toolbar icon flicker.
     private func refreshBookmarkButton() {
         let target = currentSavableTarget()
         let isBookmarked = target.map { bookmarksStore?.contains(url: $0.url) ?? false } ?? false
         let symbol = isBookmarked ? "star.fill" : "star"
-        NSLog("[bookmark] refresh — enabled=%@ symbol=%@ url=%@",
-              target != nil ? "true" : "false", symbol, target?.url ?? "nil")
-        bookmarkItem?.isEnabled = target != nil
-        bookmarkItem?.image = NSImage(systemSymbolName: symbol, accessibilityDescription: "收藏")
+        let enabled = target != nil
+        if lastBookmarkEnabled != enabled {
+            bookmarkItem?.isEnabled = enabled
+            lastBookmarkEnabled = enabled
+        }
+        if lastBookmarkSymbol != symbol {
+            bookmarkItem?.image = NSImage(systemSymbolName: symbol,
+                                          accessibilityDescription: "收藏")
+            lastBookmarkSymbol = symbol
+        }
     }
 
     /// Called by AppDelegate.application(_:open:) when the system or another
