@@ -153,6 +153,24 @@
         return `https://www.google.com/s2/favicons?domain=${encodeURIComponent(host)}&sz=64`;
       } catch { return null; }
     }
+    /// Intercept clicks on a link-row so we can paint a "navigating" state
+    /// BEFORE letting CEF start its slowish load. Without this, the row sits
+    /// idle for the navigation startup window and the click feels dead.
+    /// Inner controls (× delete, ✓ check) opt out via :scope selectors.
+    function makeNavigating(rowEl, url, opts) {
+      const ignoreSelector = (opts && opts.ignoreSelector) || ".bm-del,.rl-del,.rl-check";
+      rowEl.addEventListener("click", (e) => {
+        if (e.target.closest(ignoreSelector)) return;
+        e.preventDefault();
+        rowEl.classList.add("navigating");
+        // Two RAFs ensure the visual state actually paints before we
+        // hand over to CEF for the navigation.
+        requestAnimationFrame(() => requestAnimationFrame(() => {
+          window.location.href = url;
+        }));
+      });
+    }
+
     /// Set up a favicon <img> with a 2-step fallback chain:
     ///   1. The page's own declared favicon URL (saved when the user
     ///      bookmarked / saved-for-later — works for private/corporate
@@ -232,6 +250,7 @@
         when.textContent = timeAgo(item.lastVisited);
         a.appendChild(ico); a.appendChild(txt); a.appendChild(when);
         list.appendChild(a);
+        makeNavigating(a, item.url);
       }
     }
 
@@ -307,6 +326,9 @@
         wrap.appendChild(a);
         wrap.appendChild(del);
         grid.appendChild(wrap);
+        // Apply .navigating on the wrap (CSS scales the inner .bm)
+        makeNavigating(a, item.url, { ignoreSelector: ".bm-del" });
+        a.addEventListener("click", () => wrap.classList.add("navigating"));
       }
     }
 
@@ -400,6 +422,7 @@
         a.appendChild(txt);
         a.appendChild(del);
         list.appendChild(a);
+        makeNavigating(a, item.url);
       }
     }
 

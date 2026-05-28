@@ -310,6 +310,23 @@ button { font: inherit; color: inherit; }
 @media (prefers-color-scheme: dark) {
   .history-row:hover { background: rgba(255,255,255,0.05); }
 }
+/* Immediate press feedback — CEF takes ~tens of ms to start navigating
+ * after the click, and without this the row sits idle, looking unclicked. */
+.history-row:active,
+.rl-row:active {
+  background: rgba(0,0,0,0.07);
+  transition: none;
+}
+/* Once we set .navigating from the click handler, fade + scale down so
+ * the row stays visibly "consumed" until CEF unloads the page. */
+.history-row.navigating,
+.rl-row.navigating,
+.bm-wrap.navigating .bm {
+  opacity: 0.55;
+  transform: scale(0.985);
+  pointer-events: none;
+  transition: opacity .12s ease, transform .12s ease;
+}
 .history-row:last-child { border-bottom: none; }
 
 .history-fav {
@@ -476,6 +493,11 @@ button { font: inherit; color: inherit; }
 .bm:hover .bm-icon {
   border-color: var(--fg2);
   transform: translateY(-1px);
+}
+.bm:active .bm-icon {
+  transform: scale(0.95);
+  background: rgba(0,0,0,0.06);
+  transition: none;
 }
 .bm-label {
   font-size: 11px;
