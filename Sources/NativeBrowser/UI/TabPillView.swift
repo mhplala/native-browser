@@ -35,10 +35,20 @@ final class TabPillView: NSView {
         wantsLayer = true
         setupSubviews()
         updateTrackingArea()
+        // Resist being stretched by the toolbar's centre group.
+        setContentHuggingPriority(.required, for: .horizontal)
+        setContentCompressionResistancePriority(.defaultHigh, for: .horizontal)
     }
     @available(*, unavailable) required init?(coder: NSCoder) { nil }
 
     override var canBecomeKeyView: Bool { false }
+
+    /// NSToolbarItem's deprecated minSize/maxSize are ignored on macOS 12+.
+    /// Provide an explicit intrinsic size so the toolbar's layout pass
+    /// gives us a pill, not a runway across the whole centre group.
+    override var intrinsicContentSize: NSSize {
+        NSSize(width: 160, height: 28)
+    }
 
     // MARK: - Public API
 
@@ -253,19 +263,10 @@ final class TabPillItem: NSToolbarItem {
         super.init(itemIdentifier: itemIdentifier)
         pillView.configure(title: tab.state.title, favicon: tab.favicon, tabID: tab.id)
         view     = pillView
-
-        // minSize / maxSize on NSToolbarItem are deprecated in macOS 12+
-        // and ignored on macOS Tahoe — the toolbar happily stretches the
-        // pill across the whole centre group when there's free space.
-        // Pin the width with Auto Layout instead so we always look like a
-        // pill and not a runway.
-        pillView.translatesAutoresizingMaskIntoConstraints = false
-        NSLayoutConstraint.activate([
-            pillView.widthAnchor.constraint(greaterThanOrEqualToConstant: 100),
-            pillView.widthAnchor.constraint(lessThanOrEqualToConstant: 200),
-            pillView.heightAnchor.constraint(equalToConstant: 28),
-        ])
-        // Keep legacy values for older macOS that still honours them.
+        // TabPillView publishes its size via intrinsicContentSize +
+        // .required content-hugging horizontally; that's what holds the
+        // pill at ~160pt. The legacy NSToolbarItem min/max sizes below
+        // are kept for pre-Sonoma but ignored on macOS 12+.
         minSize  = NSSize(width: 100, height: 28)
         maxSize  = NSSize(width: 200, height: 28)
     }

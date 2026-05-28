@@ -1,0 +1,973 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <title>Copilot Shell — 右侧大边栏 + 覆层</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg-desktop: linear-gradient(135deg, #d4dff0 0%, #ead5dd 50%, #d0e1d6 100%);
+      --bg-window-solid: #ffffff;
+      --bg-toolbar: rgba(245, 246, 248, 0.85);
+      --bg-sidebar: rgba(250, 250, 253, 0.85);
+      --text-primary: #1d1d1f;
+      --text-secondary: #6e6e73;
+      --text-tertiary: #a1a1a6;
+      --accent: #007aff;
+      --accent-soft: rgba(0, 122, 255, 0.12);
+      --copilot-grad: linear-gradient(135deg, #7c3aed, #ec4899);
+      --copilot-purple: #7c3aed;
+      --copilot-glow: rgba(124, 58, 237, 0.35);
+      --citation-bg: linear-gradient(135deg, #fef3c7, #fde68a);
+      --citation-text: #78350f;
+      --shadow-window: 0 30px 80px rgba(0,0,0,0.25), 0 0 0 0.5px rgba(0,0,0,0.1);
+      --sidebar-w: 420px;
+      --sidebar-w-collapsed: 56px;
+    }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", sans-serif;
+      background: var(--bg-desktop);
+      min-height: 100vh;
+      padding: 26px;
+      color: var(--text-primary);
+      -webkit-font-smoothing: antialiased;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .switcher {
+      display: flex;
+      gap: 4px;
+      padding: 4px;
+      background: rgba(255, 255, 255, 0.6);
+      border-radius: 999px;
+      backdrop-filter: blur(20px);
+      box-shadow: 0 4px 20px rgba(0, 0, 0, 0.08);
+      flex-wrap: wrap;
+      max-width: 100%;
+    }
+    .switcher button {
+      border: none;
+      background: transparent;
+      padding: 7px 14px;
+      border-radius: 999px;
+      font-size: 12px;
+      cursor: pointer;
+      color: var(--text-secondary);
+      font-family: inherit;
+      white-space: nowrap;
+    }
+    .switcher button.active {
+      background: white;
+      color: var(--text-primary);
+      box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+    }
+
+    .browser-window {
+      width: 1280px;
+      max-width: 100%;
+      height: 820px;
+      background: var(--bg-window-solid);
+      border-radius: 12px;
+      overflow: hidden;
+      box-shadow: var(--shadow-window);
+      display: flex;
+      flex-direction: column;
+      position: relative;
+    }
+    .window-chrome {
+      background: var(--bg-toolbar);
+      backdrop-filter: blur(20px);
+      border-bottom: 0.5px solid rgba(0,0,0,0.1);
+    }
+    .titlebar { display: flex; align-items: center; padding: 10px 14px 4px; gap: 14px; }
+    .traffic-lights { display: flex; gap: 8px; }
+    .light { width: 12px; height: 12px; border-radius: 50%; }
+    .light.red { background: #ff5f57; }
+    .light.yellow { background: #febc2e; }
+    .light.green { background: #28c840; }
+    .tabs { display: flex; flex: 1; gap: 2px; }
+    .tab {
+      padding: 6px 12px;
+      border-radius: 8px;
+      font-size: 12px;
+      max-width: 200px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      background: rgba(230, 232, 236, 0.4);
+      color: var(--text-secondary);
+    }
+    .tab.active {
+      background: white;
+      color: var(--text-primary);
+      box-shadow: 0 1px 3px rgba(0,0,0,0.08);
+    }
+    .tab .favicon {
+      width: 12px;
+      height: 12px;
+      border-radius: 3px;
+      background: #007aff;
+    }
+    .toolbar { display: flex; align-items: center; gap: 6px; padding: 6px 14px 10px; }
+    .toolbar-btn {
+      border: none;
+      background: transparent;
+      width: 28px;
+      height: 28px;
+      border-radius: 6px;
+      font-size: 13px;
+      color: var(--text-secondary);
+      cursor: pointer;
+      font-family: inherit;
+    }
+    .toolbar-btn:hover { background: rgba(0,0,0,0.05); }
+    .address-bar {
+      flex: 1;
+      background: rgba(255, 255, 255, 0.7);
+      padding: 6px 14px;
+      border-radius: 8px;
+      font-size: 12px;
+      color: var(--text-secondary);
+      border: 0.5px solid rgba(0,0,0,0.08);
+    }
+
+    .browser-body {
+      flex: 1;
+      display: flex;
+      position: relative;
+      overflow: hidden;
+    }
+
+    /* Page area — width 随 sidebar 状态 reflow */
+    .page-area {
+      flex: 1;
+      overflow-y: auto;
+      padding: 32px 56px;
+      transition: padding 0.3s ease;
+      position: relative;
+    }
+    .article {
+      max-width: 720px;
+      margin: 0 auto;
+    }
+    .article h1 {
+      font-size: 24px;
+      line-height: 1.35;
+      margin-bottom: 8px;
+    }
+    .article .meta {
+      font-size: 12.5px;
+      color: var(--text-tertiary);
+      margin-bottom: 22px;
+    }
+    .article h2 {
+      font-size: 17px;
+      margin-top: 26px;
+      margin-bottom: 10px;
+    }
+    .article p {
+      font-size: 13.5px;
+      line-height: 1.78;
+      color: #3a3a3c;
+      margin-bottom: 12px;
+    }
+    .article .selectable {
+      cursor: text;
+    }
+    .article .selected-demo {
+      background: #cfe2ff;
+      box-shadow: 0 0 0 0.5px rgba(0,122,255,0.3);
+    }
+
+    /* 文末评论区 (用于写作伴侣 demo) */
+    .comment-area {
+      max-width: 720px;
+      margin: 32px auto 0;
+      padding-top: 22px;
+      border-top: 0.5px solid rgba(0,0,0,0.1);
+    }
+    .comment-label {
+      font-size: 12px;
+      color: var(--text-secondary);
+      margin-bottom: 8px;
+      font-weight: 600;
+    }
+    .comment-box {
+      position: relative;
+      border: 0.5px solid rgba(0,0,0,0.12);
+      border-radius: 10px;
+      background: white;
+      padding: 14px 16px;
+      min-height: 100px;
+      font-size: 13.5px;
+      line-height: 1.7;
+      color: var(--text-primary);
+    }
+    .comment-box.focused {
+      border-color: var(--copilot-purple);
+      box-shadow: 0 0 0 3px rgba(124,58,237,0.08);
+    }
+
+    /* SIDEBAR — 主形态 */
+    .sidebar {
+      width: var(--sidebar-w);
+      background: var(--bg-sidebar);
+      backdrop-filter: blur(40px) saturate(180%);
+      -webkit-backdrop-filter: blur(40px) saturate(180%);
+      border-left: 0.5px solid rgba(0,0,0,0.1);
+      display: flex;
+      flex-direction: column;
+      flex-shrink: 0;
+      transition: width 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+      overflow: hidden;
+    }
+    body[data-state="collapsed"] .sidebar {
+      width: var(--sidebar-w-collapsed);
+    }
+
+    .sb-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 14px 14px;
+      border-bottom: 0.5px solid rgba(0,0,0,0.06);
+      flex-shrink: 0;
+    }
+    .sb-title {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-weight: 600;
+      font-size: 13.5px;
+    }
+    .sb-orb {
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: var(--copilot-grad);
+      box-shadow: 0 0 10px var(--copilot-glow);
+      flex-shrink: 0;
+      animation: orbBreath 3.5s ease infinite;
+    }
+    @keyframes orbBreath {
+      0%, 100% { box-shadow: 0 0 8px var(--copilot-glow); }
+      50% { box-shadow: 0 0 16px var(--copilot-glow), 0 0 6px rgba(236,72,153,0.3); }
+    }
+    .sb-mode-tag {
+      font-size: 9.5px;
+      padding: 2px 6px;
+      border-radius: 999px;
+      background: var(--accent-soft);
+      color: var(--accent);
+      font-weight: 700;
+    }
+    .sb-actions { display: flex; gap: 2px; }
+    .sb-actions button {
+      border: none;
+      background: transparent;
+      width: 26px;
+      height: 26px;
+      border-radius: 6px;
+      font-size: 12px;
+      color: var(--text-secondary);
+      cursor: pointer;
+      font-family: inherit;
+    }
+    .sb-actions button:hover { background: rgba(0,0,0,0.05); }
+
+    .sb-context-chips {
+      display: flex;
+      gap: 4px;
+      padding: 10px 14px;
+      border-bottom: 0.5px solid rgba(0,0,0,0.06);
+      overflow-x: auto;
+      flex-shrink: 0;
+    }
+    .ch {
+      border: none;
+      background: rgba(0,0,0,0.04);
+      padding: 5px 11px;
+      border-radius: 999px;
+      font-size: 11px;
+      color: var(--text-secondary);
+      cursor: pointer;
+      white-space: nowrap;
+      font-family: inherit;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .ch.active {
+      background: var(--accent-soft);
+      color: var(--accent);
+      font-weight: 600;
+    }
+    .ch .dot {
+      width: 5px; height: 5px; background: var(--accent); border-radius: 50%;
+    }
+
+    .sb-body {
+      flex: 1;
+      overflow-y: auto;
+      padding: 16px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .msg.user {
+      align-self: flex-end;
+      background: var(--accent);
+      color: white;
+      padding: 8px 13px;
+      border-radius: 16px 16px 4px 16px;
+      max-width: 88%;
+      font-size: 13px;
+      line-height: 1.55;
+    }
+    .msg.ai {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .msg.ai .ai-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 11px;
+      color: var(--text-secondary);
+    }
+    .msg.ai .mini-orb {
+      width: 12px; height: 12px; border-radius: 50%; background: var(--copilot-grad);
+    }
+    .msg.ai p {
+      font-size: 13.5px;
+      line-height: 1.65;
+      color: var(--text-primary);
+    }
+    .msg.ai ul {
+      padding-left: 16px;
+      font-size: 13.5px;
+      line-height: 1.7;
+    }
+    .msg.ai li { margin-bottom: 4px; }
+    .cite {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      background: var(--citation-bg);
+      color: var(--citation-text);
+      min-width: 16px;
+      height: 16px;
+      padding: 0 5px;
+      border-radius: 8px;
+      font-size: 10px;
+      font-weight: 700;
+      vertical-align: super;
+      margin-left: 2px;
+      line-height: 1;
+      cursor: pointer;
+    }
+
+    .sb-input {
+      border-top: 0.5px solid rgba(0,0,0,0.06);
+      padding: 10px 14px 12px;
+      flex-shrink: 0;
+    }
+    .sb-input input {
+      width: 100%;
+      border: none;
+      background: rgba(0,0,0,0.04);
+      padding: 9px 12px;
+      border-radius: 10px;
+      font-size: 13px;
+      outline: none;
+      font-family: inherit;
+    }
+    .sb-input-meta {
+      display: flex;
+      justify-content: space-between;
+      font-size: 10.5px;
+      color: var(--text-tertiary);
+      margin-top: 6px;
+      padding: 0 4px;
+    }
+    .sb-input-meta .model::before {
+      content: "● ";
+      color: #28c840;
+    }
+
+    /* Collapsed Sidebar — 窄条 */
+    .sb-collapsed {
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      padding: 14px 0;
+      gap: 4px;
+      height: 100%;
+    }
+    body[data-state="collapsed"] .sb-collapsed { display: flex; }
+    body[data-state="collapsed"] .sb-header,
+    body[data-state="collapsed"] .sb-context-chips,
+    body[data-state="collapsed"] .sb-body,
+    body[data-state="collapsed"] .sb-input { display: none; }
+
+    .sb-col-orb {
+      width: 30px;
+      height: 30px;
+      border-radius: 50%;
+      background: var(--copilot-grad);
+      box-shadow: 0 4px 12px var(--copilot-glow);
+      margin-bottom: 4px;
+      animation: orbBreath 3.5s ease infinite;
+    }
+    .sb-col-icon {
+      width: 32px;
+      height: 32px;
+      border-radius: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 14px;
+      color: var(--text-secondary);
+      cursor: pointer;
+    }
+    .sb-col-icon:hover {
+      background: rgba(0,0,0,0.06);
+      color: var(--text-primary);
+    }
+    .sb-col-icon.active {
+      background: var(--accent-soft);
+      color: var(--accent);
+    }
+    .sb-col-expand {
+      margin-top: auto;
+      width: 32px;
+      height: 32px;
+      border-radius: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      color: var(--text-secondary);
+      font-size: 13px;
+    }
+
+    /* ========== 覆层 1: ⌘K 命令面板 ========== */
+    .overlay-cmd {
+      position: absolute;
+      top: 80px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 520px;
+      background: rgba(255, 255, 255, 0.95);
+      backdrop-filter: blur(40px) saturate(180%);
+      -webkit-backdrop-filter: blur(40px) saturate(180%);
+      border-radius: 16px;
+      border: 0.5px solid rgba(0,0,0,0.08);
+      box-shadow: 0 24px 60px rgba(0,0,0,0.25);
+      padding: 14px;
+      display: none;
+      flex-direction: column;
+      gap: 10px;
+      z-index: 100;
+      animation: cmdIn 0.25s ease;
+    }
+    body[data-state="cmdk"] .overlay-cmd { display: flex; }
+    @keyframes cmdIn {
+      from { opacity: 0; transform: translateX(-50%) translateY(-12px); }
+      to { opacity: 1; transform: translateX(-50%) translateY(0); }
+    }
+    .cmd-search {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 6px 8px;
+      border-bottom: 0.5px solid rgba(0,0,0,0.06);
+      padding-bottom: 12px;
+    }
+    .cmd-search .orb-l {
+      width: 18px; height: 18px; border-radius: 50%; background: var(--copilot-grad);
+    }
+    .cmd-search input {
+      flex: 1;
+      border: none;
+      background: transparent;
+      font-size: 15px;
+      outline: none;
+      font-family: inherit;
+      color: var(--text-primary);
+    }
+    .cmd-search input::placeholder { color: var(--text-tertiary); }
+    .cmd-results {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .cmd-section-label {
+      font-size: 10px;
+      color: var(--text-tertiary);
+      font-weight: 700;
+      padding: 6px 10px 2px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+    .cmd-item {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 9px 10px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 13.5px;
+    }
+    .cmd-item:hover { background: rgba(0,0,0,0.04); }
+    .cmd-item.highlight {
+      background: var(--accent-soft);
+      color: var(--accent);
+    }
+    .cmd-item .ic {
+      width: 22px;
+      text-align: center;
+      font-size: 14px;
+    }
+    .cmd-item .nm { flex: 1; }
+    .cmd-item .sc { color: var(--text-tertiary); font-size: 10.5px; }
+
+    /* ========== 覆层 2: 写作伴侣 ========== */
+    .overlay-writer-floater {
+      position: absolute;
+      width: 32px;
+      height: 32px;
+      border-radius: 50%;
+      background: var(--copilot-grad);
+      box-shadow: 0 6px 16px var(--copilot-glow);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      font-size: 14px;
+      color: white;
+      z-index: 90;
+      pointer-events: none;
+    }
+    .overlay-writer-panel {
+      position: absolute;
+      width: 290px;
+      background: rgba(255, 255, 255, 0.96);
+      backdrop-filter: blur(40px);
+      border-radius: 12px;
+      border: 0.5px solid rgba(0,0,0,0.08);
+      box-shadow: 0 14px 36px rgba(0,0,0,0.18);
+      padding: 8px;
+      display: none;
+      flex-direction: column;
+      gap: 2px;
+      z-index: 91;
+    }
+    body[data-state="writer"] .overlay-writer-floater,
+    body[data-state="writer"] .overlay-writer-panel { display: flex; }
+    body[data-state="writer"] .comment-box { box-shadow: 0 0 0 3px rgba(124,58,237,0.1); border-color: var(--copilot-purple); }
+    .writer-cmd-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 10px;
+      border-radius: 7px;
+      cursor: pointer;
+      font-size: 13px;
+    }
+    .writer-cmd-row:hover { background: rgba(0,0,0,0.04); }
+    .writer-cmd-row.h {
+      background: var(--accent-soft);
+      color: var(--accent);
+    }
+    .writer-cmd-row .ic { font-size: 13px; width: 18px; }
+    .writer-cmd-row .nm { flex: 1; }
+    .writer-cmd-row .sc { font-size: 10px; color: var(--text-tertiary); }
+    .writer-panel-header {
+      font-size: 11px;
+      color: var(--text-secondary);
+      padding: 4px 10px 8px;
+      border-bottom: 0.5px solid rgba(0,0,0,0.05);
+      margin-bottom: 4px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .writer-panel-header .mini-orb {
+      width: 12px; height: 12px; border-radius: 50%; background: var(--copilot-grad);
+    }
+
+    /* ========== 覆层 3: 气泡提示 ========== */
+    .overlay-hint {
+      position: absolute;
+      bottom: 24px;
+      right: calc(var(--sidebar-w) + 24px);
+      background: rgba(255,255,255,0.95);
+      backdrop-filter: blur(20px);
+      padding: 12px 16px;
+      border-radius: 14px;
+      font-size: 12.5px;
+      color: var(--text-primary);
+      box-shadow: 0 12px 36px rgba(0,0,0,0.14), 0 0 0 0.5px rgba(0,0,0,0.06);
+      cursor: pointer;
+      display: none;
+      align-items: center;
+      gap: 10px;
+      max-width: 280px;
+      z-index: 80;
+      animation: hintIn 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+    body[data-state="hint"] .overlay-hint { display: flex; }
+    body[data-state="collapsed"] .overlay-hint { right: calc(var(--sidebar-w-collapsed) + 24px); }
+    @keyframes hintIn {
+      from { opacity: 0; transform: translateY(12px) scale(0.96); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    .overlay-hint .hint-orb {
+      width: 18px; height: 18px; border-radius: 50%; background: var(--copilot-grad);
+      flex-shrink: 0;
+    }
+    .overlay-hint .hint-dismiss {
+      color: var(--text-tertiary);
+      font-size: 16px;
+      margin-left: 2px;
+    }
+
+    /* ========== 覆层 4: 选中文字 toolbar ========== */
+    .overlay-selection {
+      position: absolute;
+      background: rgba(20,20,24,0.95);
+      backdrop-filter: blur(20px);
+      padding: 4px;
+      border-radius: 10px;
+      display: none;
+      gap: 1px;
+      box-shadow: 0 8px 30px rgba(0,0,0,0.25);
+      z-index: 85;
+    }
+    body[data-state="selection"] .overlay-selection { display: flex; }
+    body[data-state="selection"] .selected-demo { background: #cfe2ff; box-shadow: 0 0 0 0.5px rgba(0,122,255,0.3); }
+    .overlay-selection button {
+      border: none;
+      background: transparent;
+      color: white;
+      padding: 6px 10px;
+      border-radius: 6px;
+      font-size: 12px;
+      cursor: pointer;
+      font-family: inherit;
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .overlay-selection button:hover { background: rgba(255,255,255,0.1); }
+    .overlay-selection .divider {
+      width: 0.5px;
+      background: rgba(255,255,255,0.15);
+      margin: 3px 2px;
+    }
+    .overlay-selection .ob {
+      width: 10px; height: 10px; border-radius: 50%; background: var(--copilot-grad);
+    }
+
+    .design-note {
+      font-size: 11.5px;
+      color: rgba(0,0,0,0.5);
+      max-width: 880px;
+      text-align: center;
+      line-height: 1.7;
+    }
+    .design-note kbd {
+      background: rgba(255,255,255,0.7);
+      padding: 1px 6px;
+      border-radius: 4px;
+      border: 0.5px solid rgba(0,0,0,0.1);
+      font-family: inherit;
+      font-size: 11px;
+    }
+    .design-note strong { color: var(--copilot-purple); }
+  </style>
+</head>
+<body data-state="default">
+
+  <div class="switcher">
+    <button data-state="default" class="active">主形态(大边栏)</button>
+    <button data-state="collapsed">折叠态(窄条)</button>
+    <button data-state="cmdk">+ ⌘K 命令面板</button>
+    <button data-state="writer">+ 写作伴侣</button>
+    <button data-state="hint">+ 气泡提示</button>
+    <button data-state="selection">+ 选中工具栏</button>
+  </div>
+
+  <div class="browser-window">
+    <div class="window-chrome">
+      <div class="titlebar">
+        <div class="traffic-lights">
+          <span class="light red"></span>
+          <span class="light yellow"></span>
+          <span class="light green"></span>
+        </div>
+        <div class="tabs">
+          <div class="tab active"><span class="favicon"></span>大模型微调:从 LoRA 到 QLoRA</div>
+        </div>
+      </div>
+      <div class="toolbar">
+        <button class="toolbar-btn">‹</button>
+        <button class="toolbar-btn">›</button>
+        <button class="toolbar-btn">↻</button>
+        <div class="address-bar">example.com/blog/lora-qlora-guide</div>
+        <button class="toolbar-btn">★</button>
+        <button class="toolbar-btn">📖</button>
+      </div>
+    </div>
+
+    <div class="browser-body">
+
+      <div class="page-area">
+        <article class="article selectable">
+          <h1>大模型微调:从 LoRA 到 QLoRA 的完整指南</h1>
+          <div class="meta">作者: AI 实验室 · 2026 年 3 月 · 阅读时长 8 分钟</div>
+
+          <p>过去两年,大模型微调技术经历了快速演进。从早期的全参数微调,到 Adapter、Prefix Tuning,再到目前最流行的 LoRA(Low-Rank Adaptation)和 QLoRA,微调成本不断下降,门槛也越来越低。</p>
+
+          <h2>LoRA 的核心思想</h2>
+          <p><span class="selected-demo">LoRA 通过在原模型权重上引入低秩矩阵分解,只训练这个小型的"增量",而冻结原始权重。</span>这让显存占用大幅降低,通常可以减少 60-80%,同时保持接近全量微调的性能表现。</p>
+
+          <p>这种方法对于消费级 GPU(如 RTX 4090)非常友好,即使在单卡环境下也能完成 7B 甚至 13B 模型的微调。</p>
+
+          <h2>QLoRA:更进一步的量化</h2>
+          <p>QLoRA 在 LoRA 基础上引入 4-bit NormalFloat 量化,把原模型权重压缩到 1/4 大小。这意味着 65B 的 LLaMA 模型可以在单张 48GB 显卡上微调——这在 LoRA 时代几乎不可想象。</p>
+
+          <p>但量化也带来了精度损失的隐忧。实际测试中,QLoRA 在大多数任务上与 LoRA 性能相当,只在少数高度复杂的推理任务上有 1-2% 的差距。</p>
+
+          <h2>何时选哪个</h2>
+          <p>如果你的显存充足(单卡 80GB+),LoRA 是更稳的选择;如果资源紧张或需要做大模型实验,QLoRA 是必备工具。</p>
+        </article>
+
+        <div class="comment-area">
+          <div class="comment-label">📝 写一条评论</div>
+          <div class="comment-box" id="comment-box">分享你的观点...</div>
+        </div>
+
+        <!-- 覆层们 -->
+        <div class="overlay-cmd">
+          <div class="cmd-search">
+            <span class="orb-l"></span>
+            <input placeholder="问 Copilot 或搜索任何东西..." value="对比 LoRA 和 QLoRA" />
+          </div>
+          <div class="cmd-results">
+            <div class="cmd-section-label">建议</div>
+            <div class="cmd-item highlight">
+              <span class="ic">💬</span>
+              <span class="nm">问 Copilot:对比 LoRA 和 QLoRA</span>
+              <span class="sc">↵</span>
+            </div>
+            <div class="cmd-item">
+              <span class="ic">🔍</span>
+              <span class="nm">在当前页面搜索 "LoRA"</span>
+              <span class="sc">⌘F</span>
+            </div>
+            <div class="cmd-item">
+              <span class="ic">📚</span>
+              <span class="nm">在知识库搜索 "LoRA"</span>
+              <span class="sc">23 条结果</span>
+            </div>
+            <div class="cmd-section-label">最近浏览</div>
+            <div class="cmd-item">
+              <span class="ic">📄</span>
+              <span class="nm">QLoRA 原始论文翻译</span>
+              <span class="sc">2 天前</span>
+            </div>
+            <div class="cmd-item">
+              <span class="ic">📄</span>
+              <span class="nm">LLaMA 微调实战</span>
+              <span class="sc">上周</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="overlay-writer-floater" id="writer-floater">✨</div>
+        <div class="overlay-writer-panel" id="writer-panel">
+          <div class="writer-panel-header">
+            <span class="mini-orb"></span>
+            <span>写作伴侣</span>
+          </div>
+          <div class="writer-cmd-row h">
+            <span class="ic">✨</span>
+            <span class="nm">基于这篇文章帮我写评论</span>
+            <span class="sc">⌘↵</span>
+          </div>
+          <div class="writer-cmd-row">
+            <span class="ic">🌐</span>
+            <span class="nm">翻译为英文</span>
+            <span class="sc">⌘2</span>
+          </div>
+          <div class="writer-cmd-row">
+            <span class="ic">📏</span>
+            <span class="nm">扩展为长评论</span>
+            <span class="sc">⌘3</span>
+          </div>
+          <div class="writer-cmd-row">
+            <span class="ic">🔄</span>
+            <span class="nm">改写为更专业语气</span>
+            <span class="sc">⌘4</span>
+          </div>
+        </div>
+
+        <div class="overlay-selection" id="overlay-selection">
+          <button><span class="ob"></span> 解释</button>
+          <button>翻译</button>
+          <button>改写</button>
+          <div class="divider"></div>
+          <button>问 Copilot</button>
+          <button>加入知识库</button>
+          <button>更多 ⋯</button>
+        </div>
+
+        <div class="overlay-hint">
+          <span class="hint-orb"></span>
+          <span>读完这篇,要不要 Copilot 把要点总结到你的知识库?</span>
+          <span class="hint-dismiss">×</span>
+        </div>
+      </div>
+
+      <!-- Sidebar 主形态 -->
+      <aside class="sidebar">
+
+        <!-- 展开态 -->
+        <div class="sb-header">
+          <div class="sb-title">
+            <span class="sb-orb"></span>
+            <span>Copilot</span>
+            <span class="sb-mode-tag">CHAT</span>
+          </div>
+          <div class="sb-actions">
+            <button title="折叠为窄条" id="collapse-btn">⇥</button>
+            <button title="新对话">✚</button>
+            <button title="设置">⚙</button>
+          </div>
+        </div>
+
+        <div class="sb-context-chips">
+          <button class="ch active"><span class="dot"></span>当前 Tab</button>
+          <button class="ch">全部 1 Tab</button>
+          <button class="ch">📚 知识库</button>
+          <button class="ch">+ 自定义</button>
+        </div>
+
+        <div class="sb-body">
+
+          <div class="msg user">这篇文章讲了什么?</div>
+
+          <div class="msg ai">
+            <div class="ai-row"><span class="mini-orb"></span>已阅读当前 Tab</div>
+            <p>这篇是 LoRA 和 QLoRA 的对比指南,核心三点:</p>
+            <ul>
+              <li><strong>LoRA</strong> 通过低秩矩阵分解只训练增量,显存降 60-80% <span class="cite">1</span></li>
+              <li><strong>QLoRA</strong> 在 LoRA 基础上加 4-bit 量化,把 65B 模型压到单卡 48GB <span class="cite">2</span></li>
+              <li>性能差距很小,只在少数复杂推理任务上 QLoRA 落后 1-2% <span class="cite">2</span></li>
+            </ul>
+            <p style="font-size: 12.5px; color: var(--text-secondary);">作者建议:显存够用 LoRA,资源紧张选 QLoRA。</p>
+          </div>
+
+          <div class="msg user">那我 RTX 4090 该选哪个?</div>
+
+          <div class="msg ai">
+            <div class="ai-row"><span class="mini-orb"></span>结合你的硬件给建议</div>
+            <p>RTX 4090 有 24GB 显存,文章里提到这是 LoRA 微调 7-13B 模型的甜点配置 <span class="cite">1</span>。建议:</p>
+            <ul>
+              <li>7B 以内 → 直接用 LoRA</li>
+              <li>13B-30B → QLoRA 更稳</li>
+              <li>30B+ → 必须 QLoRA</li>
+            </ul>
+          </div>
+
+        </div>
+
+        <div class="sb-input">
+          <input placeholder="继续问点什么... (⌘L 在主页面也能开)" />
+          <div class="sb-input-meta">
+            <span class="model">Siku · doubao-pro</span>
+            <span>对话累计 ¥0.012</span>
+          </div>
+        </div>
+
+        <!-- 折叠态 -->
+        <div class="sb-collapsed">
+          <div class="sb-col-orb" title="Copilot"></div>
+          <div class="sb-col-icon active" title="对话">💬</div>
+          <div class="sb-col-icon" title="知识库">📚</div>
+          <div class="sb-col-icon" title="任务">⚡</div>
+          <div class="sb-col-icon" title="历史">🕐</div>
+          <div class="sb-col-expand" title="展开" id="expand-btn">⇤</div>
+        </div>
+
+      </aside>
+
+    </div>
+  </div>
+
+  <div class="design-note">
+    <strong>核心结构</strong>:右侧 420px 大边栏 = 主形态(常驻、永远在场)· 四种覆层 = 主页面上方的临时层(都在 sidebar <em>左侧</em>出现,不重叠)<br>
+    <strong>折叠态</strong>窄到 56px 时,Copilot 仍以 orb + 几个 icon 保留在场感,但主页面获得最大宽度 — 不允许"完全消失",因为我们的定位是 Copilot <em>浏览器</em><br>
+    <kbd>1-6</kbd> 切换状态 · 写作伴侣浮窗会自动定位到评论框旁 · 选中工具栏定位到"LoRA 通过..."那段
+  </div>
+
+  <script>
+    const buttons = document.querySelectorAll('.switcher button');
+    const collapseBtn = document.getElementById('collapse-btn');
+    const expandBtn = document.getElementById('expand-btn');
+    const commentBox = document.getElementById('comment-box');
+    const writerFloater = document.getElementById('writer-floater');
+    const writerPanel = document.getElementById('writer-panel');
+    const overlaySelection = document.getElementById('overlay-selection');
+
+    function setState(s) {
+      buttons.forEach(b => b.classList.toggle('active', b.dataset.state === s));
+      document.body.dataset.state = s;
+      requestAnimationFrame(layoutOverlays);
+    }
+
+    buttons.forEach(b => b.addEventListener('click', () => setState(b.dataset.state)));
+    collapseBtn.addEventListener('click', () => setState('collapsed'));
+    expandBtn.addEventListener('click', () => setState('default'));
+
+    // 数字键切换
+    document.addEventListener('keydown', e => {
+      const map = { '1': 'default', '2': 'collapsed', '3': 'cmdk', '4': 'writer', '5': 'hint', '6': 'selection' };
+      if (map[e.key]) {
+        setState(map[e.key]);
+        e.preventDefault();
+      }
+    });
+
+    // 定位覆层(写作伴侣 / 选中工具栏 基于元素位置)
+    function layoutOverlays() {
+      const pageArea = document.querySelector('.page-area');
+      const pr = pageArea.getBoundingClientRect();
+
+      // 写作伴侣:浮窗在评论框右下,面板在浮窗上方
+      const cr = commentBox.getBoundingClientRect();
+      writerFloater.style.left = (cr.right - pr.left - 14 - 32) + 'px';
+      writerFloater.style.top = (cr.bottom - pr.top - 14 - 32) + 'px';
+      writerPanel.style.left = (cr.right - pr.left - 14 - 290) + 'px';
+      writerPanel.style.top = (cr.top - pr.top - writerPanel.offsetHeight - 10) + 'px';
+
+      // 选中工具栏:在 selected-demo 段落上方
+      const sel = document.querySelector('.selected-demo');
+      if (sel) {
+        const sr = sel.getBoundingClientRect();
+        overlaySelection.style.left = (sr.left - pr.left) + 'px';
+        overlaySelection.style.top = (sr.top - pr.top - 44) + 'px';
+      }
+    }
+
+    requestAnimationFrame(layoutOverlays);
+    window.addEventListener('resize', layoutOverlays);
+  </script>
+</body>
+</html>

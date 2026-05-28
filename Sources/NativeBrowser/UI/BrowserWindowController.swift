@@ -542,6 +542,14 @@ final class BrowserWindowController: NSWindowController, NSToolbarDelegate {
                 if let item = toolbar.items.first(where: { $0.itemIdentifier == Item.address })
                     as? AddressToolbarItem {
                     addressItem = item
+                    // NSToolbar may have just created a fresh item via the
+                    // delegate — its stringValue starts empty. Re-seed it
+                    // from the active tab's state so a tab-switch never
+                    // leaves the bar blank. Skip if the field is being
+                    // edited (would clobber the user's typed query).
+                    if item.currentEditor() == nil {
+                        item.stringValue = addressBarText(for: tab.state)
+                    }
                 }
             } else {
                 // Either inactive, or active-collapsed → pill
