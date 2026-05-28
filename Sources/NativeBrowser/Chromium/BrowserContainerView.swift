@@ -35,6 +35,18 @@ final class BrowserContainerView: NSView {
         }
     }
 
+    /// CEF's CreateBrowser is async — the child NSView often lands AFTER
+    /// our first layout() pass, so layout() can't resize it then. When the
+    /// child finally arrives it carries the bounds we passed at create
+    /// time (the initial 1180×694), which after Auto Layout has grown us
+    /// taller leaves the white band at the top until something else
+    /// triggers a layout (fullscreen, window resize). Catch the late
+    /// arrival here and snap it to our current bounds immediately.
+    override func didAddSubview(_ subview: NSView) {
+        super.didAddSubview(subview)
+        if subview.frame != bounds { subview.frame = bounds }
+    }
+
     @available(*, unavailable)
     required init?(coder: NSCoder) { nil }
 
