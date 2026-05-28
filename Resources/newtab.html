@@ -145,13 +145,40 @@
     }
 
     // ───── Recent visits (real) ─────
-    function favicon(url) {
+    /// Google's s2/favicons proxy — last-resort fallback. Crisp at sz=64
+    /// when downscaled to our 22/16 CSS-px tiles on Retina.
+    function s2Favicon(url) {
       try {
         const host = new URL(url).hostname;
-        // 64 → crisp on Retina at the tile sizes we render (22 / 16 CSS px).
-        // Anything smaller (32) gets upscaled and looks fuzzy.
         return `https://www.google.com/s2/favicons?domain=${encodeURIComponent(host)}&sz=64`;
       } catch { return null; }
+    }
+    /// Set up a favicon <img> with a 2-step fallback chain:
+    ///   1. The page's own declared favicon URL (saved when the user
+    ///      bookmarked / saved-for-later — works for private/corporate
+    ///      domains the s2 proxy can't reach).
+    ///   2. Google s2 (handles ~most public sites, served from a CDN).
+    ///   3. If both fail, the caller's onAllFailed hook switches the tile
+    ///      to a letter-circle.
+    function applyFavicon(img, container, item, letter) {
+      const chain = [item.faviconURL, s2Favicon(item.url)].filter(Boolean);
+      let i = 0;
+      function tryNext() {
+        if (i >= chain.length) {
+          container.classList.add("letter");
+          container.textContent = letter;
+          return;
+        }
+        img.src = chain[i++];
+      }
+      img.onerror = tryNext;
+      if (chain.length) {
+        img.src = chain[0]; i = 1;
+        container.appendChild(img);
+      } else {
+        container.classList.add("letter");
+        container.textContent = letter;
+      }
     }
     function letterFor(item) {
       const src = item.title || item.url || "?";
@@ -194,12 +221,7 @@
         const ico = document.createElement("div"); ico.className = "history-fav";
         const img = document.createElement("img");
         img.alt = ""; img.loading = "lazy"; img.referrerPolicy = "no-referrer";
-        const f = favicon(item.url);
-        if (f) {
-          img.src = f;
-          img.onerror = () => { ico.classList.add("letter"); ico.textContent = letterFor(item); };
-          ico.appendChild(img);
-        } else { ico.classList.add("letter"); ico.textContent = letterFor(item); }
+        applyFavicon(img, ico, item, letterFor(item));
         const txt = document.createElement("div"); txt.className = "history-text";
         const t = document.createElement("div"); t.className = "history-title";
         t.textContent = item.title || shortHost(item.url);
@@ -251,18 +273,7 @@
         img.alt = "";
         img.loading = "lazy";
         img.referrerPolicy = "no-referrer";
-        const f = favicon(item.url);
-        if (f) {
-          img.src = f;
-          img.onerror = () => {
-            ico.classList.add("letter");
-            ico.textContent = letterFor(item);
-          };
-          ico.appendChild(img);
-        } else {
-          ico.classList.add("letter");
-          ico.textContent = letterFor(item);
-        }
+        applyFavicon(img, ico, item, letterFor(item));
 
         const label = document.createElement("div");
         label.className = "bm-label";
@@ -329,18 +340,7 @@
         ico.className = "history-fav";
         const img = document.createElement("img");
         img.alt = ""; img.loading = "lazy"; img.referrerPolicy = "no-referrer";
-        const f = favicon(item.url);
-        if (f) {
-          img.src = f;
-          img.onerror = () => {
-            ico.classList.add("letter");
-            ico.textContent = letterFor(item);
-          };
-          ico.appendChild(img);
-        } else {
-          ico.classList.add("letter");
-          ico.textContent = letterFor(item);
-        }
+        applyFavicon(img, ico, item, letterFor(item));
 
         const txt = document.createElement("div");
         txt.className = "history-text";

@@ -633,32 +633,22 @@ final class BrowserWindowController: NSWindowController, NSToolbarDelegate {
     // MARK: - Bookmark / read-later actions
 
     @objc private func openBookmarks() {
-        NSLog("[bookmark] click — store=%@ target=%@",
-              bookmarksStore == nil ? "nil" : "ok",
-              String(describing: currentSavableTarget()))
         guard let store = bookmarksStore,
-              let (url, title) = currentSavableTarget() else {
-            NSLog("[bookmark] skipped — no store or no savable target")
-            return
-        }
+              let (url, title) = currentSavableTarget() else { return }
+        let favicon = tabManager.activeTab.faviconURL ?? ""
         if store.contains(url: url) {
-            NSLog("[bookmark] removing %@", url)
             store.remove(url: url)
         } else {
-            NSLog("[bookmark] adding %@ (title=%@)", url, title)
-            store.add(url: url, title: title)
+            store.add(url: url, title: title, faviconURL: favicon)
         }
         refreshBookmarkButton()
     }
 
     @objc private func openReadLater() {
-        NSLog("[readlater] click — store=%@ target=%@",
-              readLaterStore == nil ? "nil" : "ok",
-              String(describing: currentSavableTarget()))
         guard let store = readLaterStore,
               let (url, title) = currentSavableTarget() else { return }
-        NSLog("[readlater] adding %@", url)
-        store.add(url: url, title: title)
+        let favicon = tabManager.activeTab.faviconURL ?? ""
+        store.add(url: url, title: title, faviconURL: favicon)
     }
 
     /// Active tab's URL + title if it's a real navigable URL we'd save —

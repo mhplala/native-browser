@@ -1,0 +1,795 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <title>Copilot 浏览器 — 设计稿</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg-desktop: linear-gradient(135deg, #d4dff0 0%, #ead5dd 50%, #d0e1d6 100%);
+      --bg-window-solid: #ffffff;
+      --bg-toolbar: rgba(245, 246, 248, 0.85);
+      --bg-tab-active: rgba(255, 255, 255, 0.95);
+      --bg-tab-inactive: rgba(230, 232, 236, 0.4);
+
+      --bg-copilot: rgba(252, 252, 254, 0.72);
+      --bg-copilot-stroke: rgba(255, 255, 255, 0.6);
+
+      --text-primary: #1d1d1f;
+      --text-secondary: #6e6e73;
+      --text-tertiary: #a1a1a6;
+
+      --accent: #007aff;
+      --accent-soft: rgba(0, 122, 255, 0.12);
+
+      --copilot-grad: linear-gradient(135deg, #7c3aed, #ec4899);
+
+      --citation-bg: linear-gradient(135deg, #fef3c7, #fde68a);
+      --citation-text: #78350f;
+      --highlight-bg: rgba(254, 240, 138, 0.85);
+
+      --radius-window: 12px;
+      --radius-floating: 16px;
+      --radius-chip: 999px;
+
+      --shadow-floating: 0 20px 60px rgba(0, 0, 0, 0.18), 0 0 0 0.5px rgba(0, 0, 0, 0.08);
+      --shadow-window: 0 30px 80px rgba(0, 0, 0, 0.25), 0 0 0 0.5px rgba(0, 0, 0, 0.1);
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", sans-serif;
+      background: var(--bg-desktop);
+      min-height: 100vh;
+      padding: 30px;
+      color: var(--text-primary);
+      -webkit-font-smoothing: antialiased;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 20px;
+    }
+
+    /* Mode switcher */
+    .mode-switcher {
+      display: flex;
+      gap: 4px;
+      padding: 4px;
+      background: rgba(255, 255, 255, 0.6);
+      border-radius: var(--radius-chip);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      box-shadow: 0 4px 20px rgba(0, 0, 0, 0.08);
+    }
+    .mode-switcher button {
+      border: none;
+      background: transparent;
+      padding: 8px 18px;
+      border-radius: var(--radius-chip);
+      font-size: 13px;
+      cursor: pointer;
+      color: var(--text-secondary);
+      transition: all 0.15s;
+      font-family: inherit;
+    }
+    .mode-switcher button.active {
+      background: white;
+      color: var(--text-primary);
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+    }
+
+    /* Browser window */
+    .browser-window {
+      width: 1280px;
+      max-width: 100%;
+      height: 820px;
+      background: var(--bg-window-solid);
+      border-radius: var(--radius-window);
+      overflow: hidden;
+      box-shadow: var(--shadow-window);
+      display: flex;
+      flex-direction: column;
+      position: relative;
+    }
+
+    /* Chrome */
+    .window-chrome {
+      background: var(--bg-toolbar);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      border-bottom: 0.5px solid rgba(0, 0, 0, 0.1);
+    }
+    .titlebar {
+      display: flex;
+      align-items: center;
+      padding: 10px 14px 4px;
+      gap: 14px;
+    }
+    .traffic-lights {
+      display: flex;
+      gap: 8px;
+    }
+    .light {
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      display: inline-block;
+    }
+    .light.red { background: #ff5f57; }
+    .light.yellow { background: #febc2e; }
+    .light.green { background: #28c840; }
+
+    .tabs {
+      display: flex;
+      gap: 2px;
+      flex: 1;
+    }
+    .tab {
+      padding: 6px 12px;
+      border-radius: 8px;
+      font-size: 12px;
+      color: var(--text-secondary);
+      cursor: pointer;
+      background: var(--bg-tab-inactive);
+      max-width: 200px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .tab::before {
+      content: "";
+      width: 12px;
+      height: 12px;
+      background: linear-gradient(135deg, #c0c4cd, #e2e5eb);
+      border-radius: 3px;
+      flex-shrink: 0;
+    }
+    .tab.active {
+      background: var(--bg-tab-active);
+      color: var(--text-primary);
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+    }
+    .tab.plus {
+      background: transparent;
+      padding: 6px 10px;
+      color: var(--text-tertiary);
+    }
+    .tab.plus::before { display: none; }
+
+    /* Toolbar */
+    .toolbar {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 14px 10px;
+    }
+    .toolbar-btn {
+      border: none;
+      background: transparent;
+      width: 28px;
+      height: 28px;
+      border-radius: 6px;
+      font-size: 13px;
+      cursor: pointer;
+      color: var(--text-secondary);
+      font-family: inherit;
+    }
+    .toolbar-btn:hover {
+      background: rgba(0, 0, 0, 0.05);
+    }
+    .toolbar-btn.copilot-trigger {
+      background: var(--accent-soft);
+      color: var(--accent);
+      font-weight: 600;
+      width: auto;
+      padding: 0 10px;
+    }
+    .address-bar {
+      flex: 1;
+      background: rgba(255, 255, 255, 0.7);
+      padding: 6px 14px;
+      border-radius: 8px;
+      font-size: 12px;
+      color: var(--text-secondary);
+      border: 0.5px solid rgba(0, 0, 0, 0.08);
+    }
+
+    /* Browser body */
+    .browser-body {
+      flex: 1;
+      display: flex;
+      position: relative;
+      overflow: hidden;
+    }
+
+    /* Page content */
+    .page-content {
+      flex: 1;
+      padding: 40px 60px 40px;
+      overflow-y: auto;
+      transition: padding 0.3s ease;
+    }
+    .page-content h1 {
+      font-size: 26px;
+      margin-bottom: 8px;
+      line-height: 1.3;
+    }
+    .page-content .meta {
+      color: var(--text-tertiary);
+      font-size: 13px;
+      margin-bottom: 24px;
+    }
+    .page-content h2 {
+      font-size: 18px;
+      margin-top: 28px;
+      margin-bottom: 12px;
+      color: #2c2c2e;
+    }
+    .page-content p {
+      font-size: 14px;
+      line-height: 1.75;
+      color: #3a3a3c;
+      margin-bottom: 14px;
+    }
+    .page-content .highlight-demo {
+      padding: 2px 4px;
+      border-radius: 3px;
+      transition: background 0.6s ease;
+    }
+    .page-content .highlight-demo.flash {
+      background: var(--highlight-bg);
+    }
+
+    /* Copilot 浮窗 (默认模式) */
+    .copilot {
+      position: absolute;
+      top: 20px;
+      right: 20px;
+      bottom: 20px;
+      width: 380px;
+      background: var(--bg-copilot);
+      backdrop-filter: blur(40px) saturate(180%);
+      -webkit-backdrop-filter: blur(40px) saturate(180%);
+      border-radius: var(--radius-floating);
+      border: 0.5px solid var(--bg-copilot-stroke);
+      box-shadow: var(--shadow-floating);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      transition: all 0.35s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+
+    /* 固定模式 */
+    body[data-mode="docked"] .copilot {
+      top: 0;
+      right: 0;
+      bottom: 0;
+      border-radius: 0;
+      border-left: 0.5px solid rgba(0, 0, 0, 0.1);
+      border-top: none;
+      border-right: none;
+      border-bottom: none;
+      box-shadow: -10px 0 30px rgba(0, 0, 0, 0.06);
+      width: 400px;
+    }
+    body[data-mode="docked"] .page-content {
+      padding-right: 420px;
+    }
+
+    /* 提示气泡模式 */
+    body[data-mode="hint"] .copilot {
+      display: none;
+    }
+    body[data-mode="hint"] .hint-bubble {
+      display: flex;
+    }
+    body[data-mode="hint"] .page-content {
+      padding-right: 60px;
+    }
+
+    .copilot-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 14px;
+      border-bottom: 0.5px solid rgba(0, 0, 0, 0.05);
+    }
+    .copilot-title {
+      font-weight: 600;
+      font-size: 13px;
+      color: var(--text-primary);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .copilot-orb {
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: var(--copilot-grad);
+      box-shadow: 0 0 8px rgba(124, 58, 237, 0.4);
+    }
+    .copilot-actions {
+      display: flex;
+      gap: 2px;
+    }
+    .copilot-actions button {
+      border: none;
+      background: transparent;
+      width: 26px;
+      height: 26px;
+      border-radius: 6px;
+      font-size: 12px;
+      color: var(--text-secondary);
+      cursor: pointer;
+      font-family: inherit;
+    }
+    .copilot-actions button:hover {
+      background: rgba(0, 0, 0, 0.06);
+    }
+    .copilot-actions button.pinned {
+      background: var(--accent-soft);
+      color: var(--accent);
+    }
+
+    .context-chips {
+      display: flex;
+      gap: 4px;
+      padding: 10px 14px;
+      border-bottom: 0.5px solid rgba(0, 0, 0, 0.05);
+      overflow-x: auto;
+    }
+    .chip {
+      border: none;
+      background: rgba(0, 0, 0, 0.04);
+      padding: 5px 11px;
+      border-radius: var(--radius-chip);
+      font-size: 11px;
+      color: var(--text-secondary);
+      cursor: pointer;
+      white-space: nowrap;
+      font-family: inherit;
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .chip.active {
+      background: var(--accent-soft);
+      color: var(--accent);
+      font-weight: 500;
+    }
+    .chip .dot {
+      width: 5px;
+      height: 5px;
+      background: var(--accent);
+      border-radius: 50%;
+    }
+
+    .conversation {
+      flex: 1;
+      overflow-y: auto;
+      padding: 16px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .message.user {
+      align-self: flex-end;
+      background: var(--accent);
+      color: white;
+      padding: 8px 13px;
+      border-radius: 16px 16px 4px 16px;
+      max-width: 80%;
+      font-size: 13px;
+      line-height: 1.5;
+    }
+
+    .message.ai {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .ai-avatar-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 11px;
+      color: var(--text-secondary);
+    }
+    .ai-orb {
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: var(--copilot-grad);
+    }
+    .message.ai > p, .message.ai > ul {
+      font-size: 13px;
+      line-height: 1.65;
+      color: var(--text-primary);
+    }
+    .message.ai ul {
+      padding-left: 18px;
+    }
+    .message.ai li {
+      margin-bottom: 8px;
+    }
+
+    .citation {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      background: var(--citation-bg);
+      color: var(--citation-text);
+      min-width: 16px;
+      height: 16px;
+      padding: 0 5px;
+      border-radius: 8px;
+      font-size: 10px;
+      font-weight: 700;
+      cursor: pointer;
+      vertical-align: super;
+      margin-left: 2px;
+      line-height: 1;
+      transition: transform 0.15s, box-shadow 0.15s;
+    }
+    .citation:hover {
+      transform: translateY(-1px);
+      box-shadow: 0 2px 6px rgba(180, 130, 0, 0.3);
+    }
+
+    .sources {
+      background: rgba(0, 0, 0, 0.025);
+      border-radius: 10px;
+      padding: 10px;
+      margin-top: 2px;
+    }
+    .sources-header {
+      font-size: 11px;
+      color: var(--text-secondary);
+      margin-bottom: 8px;
+      font-weight: 600;
+      padding: 0 4px;
+    }
+    .source {
+      display: flex;
+      gap: 8px;
+      padding: 6px;
+      border-radius: 6px;
+      cursor: pointer;
+      align-items: flex-start;
+    }
+    .source:hover {
+      background: rgba(0, 0, 0, 0.04);
+    }
+    .source-num {
+      background: var(--citation-bg);
+      color: var(--citation-text);
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 10px;
+      font-weight: 700;
+      flex-shrink: 0;
+      margin-top: 1px;
+    }
+    .source-content {
+      flex: 1;
+      min-width: 0;
+    }
+    .source-tab {
+      font-size: 11.5px;
+      color: var(--text-primary);
+      font-weight: 500;
+    }
+    .source-snippet {
+      font-size: 11px;
+      color: var(--text-secondary);
+      margin-top: 2px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      display: -webkit-box;
+      -webkit-line-clamp: 1;
+      -webkit-box-orient: vertical;
+      font-style: italic;
+    }
+
+    .save-research {
+      align-self: flex-start;
+      border: 0.5px solid rgba(0, 0, 0, 0.12);
+      background: rgba(255, 255, 255, 0.7);
+      padding: 6px 12px;
+      border-radius: var(--radius-chip);
+      font-size: 11px;
+      color: var(--text-secondary);
+      cursor: pointer;
+      margin-top: 2px;
+      font-family: inherit;
+    }
+    .save-research:hover {
+      background: rgba(255, 255, 255, 0.95);
+      color: var(--text-primary);
+    }
+
+    .copilot-input {
+      border-top: 0.5px solid rgba(0, 0, 0, 0.05);
+      padding: 10px 14px 12px;
+    }
+    .copilot-input input {
+      width: 100%;
+      border: none;
+      background: rgba(0, 0, 0, 0.04);
+      padding: 9px 12px;
+      border-radius: 10px;
+      font-size: 13px;
+      outline: none;
+      font-family: inherit;
+      color: var(--text-primary);
+    }
+    .copilot-input input:focus {
+      background: rgba(0, 0, 0, 0.06);
+    }
+    .copilot-input input::placeholder {
+      color: var(--text-tertiary);
+    }
+    .input-meta {
+      display: flex;
+      justify-content: space-between;
+      font-size: 10.5px;
+      color: var(--text-tertiary);
+      margin-top: 6px;
+      padding: 0 4px;
+    }
+    .input-meta .model::before {
+      content: "● ";
+      color: #28c840;
+    }
+
+    /* 提示气泡 */
+    .hint-bubble {
+      display: none;
+      position: absolute;
+      bottom: 24px;
+      right: 24px;
+      background: rgba(255, 255, 255, 0.95);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      padding: 12px 16px;
+      border-radius: 14px;
+      font-size: 12.5px;
+      color: var(--text-primary);
+      box-shadow: 0 12px 36px rgba(0, 0, 0, 0.14), 0 0 0 0.5px rgba(0, 0, 0, 0.08);
+      cursor: pointer;
+      align-items: center;
+      gap: 10px;
+      max-width: 280px;
+      animation: bubbleIn 0.5s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+    .hint-bubble:hover {
+      background: white;
+    }
+    .hint-bubble .hint-orb {
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: var(--copilot-grad);
+      flex-shrink: 0;
+    }
+    .hint-bubble .hint-dismiss {
+      font-size: 16px;
+      color: var(--text-tertiary);
+      cursor: pointer;
+      margin-left: 4px;
+    }
+    @keyframes bubbleIn {
+      from { opacity: 0; transform: translateY(12px) scale(0.96); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+
+    .design-note {
+      font-size: 11.5px;
+      color: rgba(0, 0, 0, 0.45);
+      margin-top: 8px;
+      text-align: center;
+      line-height: 1.6;
+    }
+
+    .design-note kbd {
+      background: rgba(255, 255, 255, 0.7);
+      padding: 1px 6px;
+      border-radius: 4px;
+      border: 0.5px solid rgba(0, 0, 0, 0.1);
+      font-family: -apple-system, monospace;
+      font-size: 11px;
+    }
+  </style>
+</head>
+<body data-mode="floating">
+
+  <div class="mode-switcher">
+    <button data-mode="floating" class="active">浮窗(默认)</button>
+    <button data-mode="docked">固定到侧栏</button>
+    <button data-mode="hint">提示气泡</button>
+  </div>
+
+  <div class="browser-window">
+    <div class="window-chrome">
+      <div class="titlebar">
+        <div class="traffic-lights">
+          <span class="light red"></span>
+          <span class="light yellow"></span>
+          <span class="light green"></span>
+        </div>
+        <div class="tabs">
+          <div class="tab">三星 990 Pro 评测</div>
+          <div class="tab active">西数 SN850X vs 990 Pro</div>
+          <div class="tab">致钛 TiPlus 体验</div>
+          <div class="tab plus">+</div>
+        </div>
+      </div>
+      <div class="toolbar">
+        <button class="toolbar-btn">‹</button>
+        <button class="toolbar-btn">›</button>
+        <button class="toolbar-btn">↻</button>
+        <div class="address-bar">https://example.com/ssd/sn850x-vs-990pro</div>
+        <button class="toolbar-btn" title="书签">★</button>
+        <button class="toolbar-btn" title="稍后读">📖</button>
+        <button class="toolbar-btn copilot-trigger" title="⌘L 唤出 Copilot">⌘L</button>
+      </div>
+    </div>
+
+    <div class="browser-body">
+      <article class="page-content">
+        <h1>西数 SN850X vs 三星 990 Pro:谁是 2025 旗舰 SSD?</h1>
+        <p class="meta">作者: 极客评测 · 2025 年 3 月 · 阅读时长 12 分钟</p>
+        <p>消费级 PCIe 4.0 SSD 已经发展到一个成熟阶段。本文挑选了目前最具代表性的两款旗舰产品做对比,从性能、价格、发热三个维度评估它们的真实体验差距。</p>
+
+        <h2>性能测试</h2>
+        <p><span class="highlight-demo">性能表现接近 990 Pro 的 95%,但官方售价低 20%</span>——这让 SN850X 成为目前性价比最高的旗舰 SSD。在 PCMark 10 综合测试中得分仅相差 3.2%,日常使用几乎无法察觉。</p>
+        <p>在 4K 随机读写这种最贴近实际使用场景的测试中,SN850X 表现尤其惊艳,与 990 Pro 几乎齐平。</p>
+
+        <h2>发热与稳定性</h2>
+        <p>SN850X 的另一个优势在发热控制——搭载散热片版本在长时间高负载下温度比 990 Pro 低 8°C,这意味着在连续大文件传输场景下不会因为过热而掉速。</p>
+        <p>990 Pro 在 1TB 连续写入测试中,温度峰值达到 78°C 后开始降频;SN850X 同条件下峰值 70°C,全程性能稳定。</p>
+
+        <h2>价格对比</h2>
+        <p>截至 2025 年 3 月,2TB 版本市场零售价分别为:三星 990 Pro ¥1399、西数 SN850X ¥1149、致钛 TiPlus 7100 ¥649。</p>
+
+        <h2>结论</h2>
+        <p>如果你追求绝对性能(视频剪辑、3D 渲染等专业用途),990 Pro 仍是首选;但对于绝大多数游戏玩家和内容创作者,SN850X 才是真正的甜点产品。</p>
+      </article>
+
+      <div class="copilot">
+        <div class="copilot-header">
+          <span class="copilot-title">
+            <span class="copilot-orb"></span>
+            Copilot
+          </span>
+          <div class="copilot-actions">
+            <button id="pin-btn" title="固定到侧栏">📌</button>
+            <button title="最小化">─</button>
+            <button title="关闭">✕</button>
+          </div>
+        </div>
+
+        <div class="context-chips">
+          <button class="chip">当前 Tab</button>
+          <button class="chip active"><span class="dot"></span>全部 3 Tab</button>
+          <button class="chip">📚 知识库</button>
+          <button class="chip">+ 自定义</button>
+        </div>
+
+        <div class="conversation">
+          <div class="message user">
+            这 3 个 SSD 哪个更值得买?
+          </div>
+
+          <div class="message ai">
+            <div class="ai-avatar-row">
+              <span class="ai-orb"></span>
+              <span>已分析 3 个 Tab 内容</span>
+            </div>
+            <p>根据三个评测综合来看,按用途选择:</p>
+            <ul>
+              <li><strong>追求极致性能</strong>(视频剪辑/3D 渲染)<br>→ 三星 990 Pro 2TB <span class="citation">1</span> · 顺序读写最强,但价格最高</li>
+              <li><strong>性价比首选</strong>(游戏/日常)<br>→ 西数 SN850X <span class="citation">2</span> · 性能接近 990 Pro 但便宜 20%,发热更低</li>
+              <li><strong>预算敏感</strong>(办公/轻度使用)<br>→ 致钛 TiPlus 7100 <span class="citation">3</span> · 价格不到一半,日常足够</li>
+            </ul>
+            <p>三者主要差距在<strong>连续大文件写入和发热控制</strong> <span class="citation">1</span><span class="citation">2</span>。日常应用几乎无感差距。</p>
+
+            <div class="sources">
+              <div class="sources-header">📑 引用来源 · 3 处</div>
+              <div class="source">
+                <span class="source-num">1</span>
+                <div class="source-content">
+                  <div class="source-tab">三星 990 Pro 评测 · 性能章节</div>
+                  <div class="source-snippet">"4K 随机读取达到 1500K IOPS,在所有测试中..."</div>
+                </div>
+              </div>
+              <div class="source">
+                <span class="source-num">2</span>
+                <div class="source-content">
+                  <div class="source-tab">SN850X vs 990 Pro · 性能测试段</div>
+                  <div class="source-snippet">"性能表现接近 990 Pro 的 95%,但官方售价低..."</div>
+                </div>
+              </div>
+              <div class="source">
+                <span class="source-num">3</span>
+                <div class="source-content">
+                  <div class="source-tab">致钛 TiPlus 体验 · 结论</div>
+                  <div class="source-snippet">"日常办公和轻度游戏完全够用..."</div>
+                </div>
+              </div>
+            </div>
+
+            <button class="save-research">💾 保存为研究记录</button>
+          </div>
+        </div>
+
+        <div class="copilot-input">
+          <input placeholder="继续问点什么..." />
+          <div class="input-meta">
+            <span class="model">Siku · doubao-pro</span>
+            <span>本次约 ¥0.003</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="hint-bubble">
+        <span class="hint-orb"></span>
+        <span>这篇有 12 分钟阅读,要不要 Copilot 总结一下?</span>
+        <span class="hint-dismiss">×</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="design-note">
+    切换上方按钮看三种 Copilot 形态 · 点击 AI 回答中的 <span class="citation" style="cursor:pointer">1</span> <span class="citation" style="cursor:pointer">2</span> 引用角标看高亮原文跳转效果<br>
+    <kbd>⌘L</kbd> 唤出 / <kbd>esc</kbd> 收起 / <kbd>📌</kbd> 切固定模式 · 三种状态可记忆
+  </div>
+
+  <script>
+    // 模式切换
+    const modeButtons = document.querySelectorAll('.mode-switcher button');
+    modeButtons.forEach(btn => {
+      btn.addEventListener('click', () => {
+        modeButtons.forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        document.body.dataset.mode = btn.dataset.mode;
+      });
+    });
+
+    // 点击 pin 按钮切换固定模式
+    document.getElementById('pin-btn').addEventListener('click', () => {
+      const current = document.body.dataset.mode;
+      const next = current === 'docked' ? 'floating' : 'docked';
+      document.body.dataset.mode = next;
+      modeButtons.forEach(b => {
+        b.classList.toggle('active', b.dataset.mode === next);
+      });
+    });
+
+    // 引用点击 → 高亮原文跳转
+    document.querySelectorAll('.citation, .source').forEach(el => {
+      el.addEventListener('click', () => {
+        const target = document.querySelector('.highlight-demo');
+        target.classList.add('flash');
+        target.scrollIntoView({behavior: 'smooth', block: 'center'});
+        setTimeout(() => target.classList.remove('flash'), 2200);
+      });
+    });
+
+    // 提示气泡 dismiss
+    document.querySelector('.hint-dismiss').addEventListener('click', (e) => {
+      e.stopPropagation();
+      document.querySelector('.hint-bubble').style.display = 'none';
+    });
+  </script>
+</body>
+</html>
