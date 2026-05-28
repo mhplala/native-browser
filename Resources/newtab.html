@@ -225,7 +225,10 @@
       const grid = document.getElementById("bookmarksGrid");
       const empty = document.getElementById("bookmarksEmpty");
       const meta = document.getElementById("bookmarksMeta");
-      grid.querySelectorAll(".bm").forEach(n => n.remove());
+      // Each tile is wrapped in .bm-wrap so the hover × can position-absolute
+      // over it. Clear by wrapper, not by the inner .bm anchor — otherwise
+      // empty .bm-wrap divs accumulate in the grid and push new tiles right.
+      grid.querySelectorAll(".bm-wrap").forEach(n => n.remove());
       if (!rows.length) {
         empty.style.display = "";
         meta.textContent = "";
