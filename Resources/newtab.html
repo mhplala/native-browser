@@ -148,7 +148,9 @@
     function favicon(url) {
       try {
         const host = new URL(url).hostname;
-        return `https://www.google.com/s2/favicons?domain=${encodeURIComponent(host)}&sz=32`;
+        // 64 → crisp on Retina at the tile sizes we render (22 / 16 CSS px).
+        // Anything smaller (32) gets upscaled and looks fuzzy.
+        return `https://www.google.com/s2/favicons?domain=${encodeURIComponent(host)}&sz=64`;
       } catch { return null; }
     }
     function letterFor(item) {
@@ -232,6 +234,9 @@
       empty.style.display = "none";
       meta.textContent = rows.length + " 项";
       for (const item of rows) {
+        const wrap = document.createElement("div");
+        wrap.className = "bm-wrap";
+
         const a = document.createElement("a");
         a.className = "bm";
         a.href = item.url;
@@ -262,7 +267,32 @@
 
         a.appendChild(ico);
         a.appendChild(label);
-        grid.appendChild(a);
+
+        // Hover × — fires the delete endpoint, then refreshes the list
+        const del = document.createElement("button");
+        del.className = "bm-del";
+        del.type = "button";
+        del.title = "删除收藏";
+        del.setAttribute("aria-label", "删除收藏");
+        del.innerHTML =
+          '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor"' +
+          ' stroke-width="2.4" stroke-linecap="round"><line x1="6" y1="6" x2="18" y2="18"/>' +
+          '<line x1="6" y1="18" x2="18" y2="6"/></svg>';
+        del.addEventListener("click", async (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          try {
+            await fetch("app://newtab/delete-bookmark?url=" + encodeURIComponent(item.url),
+                        { cache: "no-store" });
+          } catch {}
+          // Snappy: drop locally, then re-fetch to confirm.
+          wrap.remove();
+          setTimeout(loadBookmarks, 100);
+        });
+
+        wrap.appendChild(a);
+        wrap.appendChild(del);
+        grid.appendChild(wrap);
       }
     }
 
@@ -319,7 +349,53 @@
         u.textContent = shortHost(item.url);
         txt.appendChild(t); txt.appendChild(u);
 
-        a.appendChild(ico); a.appendChild(txt);
+        // Toggle-read button (✓ outline / ✓ filled)
+        const check = document.createElement("button");
+        check.className = "rl-check";
+        check.type = "button";
+        check.title = item.isRead ? "标记为未读" : "标记为已读";
+        if (item.isRead) {
+          check.innerHTML =
+            '<svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor"' +
+            ' stroke-width="3" stroke-linecap="round" stroke-linejoin="round">' +
+            '<polyline points="20 6 9 17 4 12"/></svg>';
+        }
+        check.addEventListener("click", async (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          a.classList.toggle("done");
+          try {
+            await fetch("app://newtab/toggle-readlater?url=" + encodeURIComponent(item.url),
+                        { cache: "no-store" });
+          } catch {}
+          setTimeout(loadReadLater, 100);
+        });
+
+        // Hover × delete
+        const del = document.createElement("button");
+        del.className = "rl-del";
+        del.type = "button";
+        del.title = "从队列移除";
+        del.setAttribute("aria-label", "从队列移除");
+        del.innerHTML =
+          '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor"' +
+          ' stroke-width="2.4" stroke-linecap="round"><line x1="6" y1="6" x2="18" y2="18"/>' +
+          '<line x1="6" y1="18" x2="18" y2="6"/></svg>';
+        del.addEventListener("click", async (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          try {
+            await fetch("app://newtab/delete-readlater?url=" + encodeURIComponent(item.url),
+                        { cache: "no-store" });
+          } catch {}
+          a.remove();
+          setTimeout(loadReadLater, 100);
+        });
+
+        a.appendChild(check);
+        a.appendChild(ico);
+        a.appendChild(txt);
+        a.appendChild(del);
         list.appendChild(a);
       }
     }

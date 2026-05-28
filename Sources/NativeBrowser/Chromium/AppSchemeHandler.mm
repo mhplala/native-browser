@@ -116,6 +116,7 @@ CefRefPtr<CefResourceHandler> AppSchemeHandlerFactory::Create(
 
     NSString *host = url.host ?: @"";
     NSString *path = url.path ?: @"";
+    NSLog(@"[scheme] %@ host=%@ path=%@", urlString, host, path);
 
     if (![host isEqualToString:@"newtab"]) {
         return new StaticResourceHandler(nil, @"text/plain");
@@ -125,16 +126,47 @@ CefRefPtr<CefResourceHandler> AppSchemeHandlerFactory::Create(
     // writes a JSON snapshot file on every mutation. The newtab page fetches
     // these to render its real-data sections.
     if ([path isEqualToString:@"/history.json"]) {
-        return new StaticResourceHandler(LoadSnapshotJSON(@"newtab-recent.json"),
-                                         @"application/json");
+        NSData *d = LoadSnapshotJSON(@"newtab-recent.json");
+        NSLog(@"[scheme] → history.json %lu bytes", (unsigned long)d.length);
+        return new StaticResourceHandler(d, @"application/json");
     }
     if ([path isEqualToString:@"/bookmarks.json"]) {
-        return new StaticResourceHandler(LoadSnapshotJSON(@"bookmarks.json"),
-                                         @"application/json");
+        NSData *d = LoadSnapshotJSON(@"bookmarks.json");
+        NSLog(@"[scheme] → bookmarks.json %lu bytes", (unsigned long)d.length);
+        return new StaticResourceHandler(d, @"application/json");
     }
     if ([path isEqualToString:@"/readlater.json"]) {
-        return new StaticResourceHandler(LoadSnapshotJSON(@"readlater.json"),
-                                         @"application/json");
+        NSData *d = LoadSnapshotJSON(@"readlater.json");
+        NSLog(@"[scheme] → readlater.json %lu bytes", (unsigned long)d.length);
+        return new StaticResourceHandler(d, @"application/json");
+    }
+
+    // Mutation endpoints — page hits these via fetch() with a `url` query
+    // param. Scheme handler runs on the CEF IO thread, so we just post a
+    // NotificationCenter event with the target URL and let the controller
+    // (on main) do the SQLite work. Reply 200 with `{ok:true}` so JS knows
+    // it can refresh its list.
+    if ([path isEqualToString:@"/delete-bookmark"] ||
+        [path isEqualToString:@"/delete-readlater"] ||
+        [path isEqualToString:@"/toggle-readlater"]) {
+        // Pull `url=` out of the query string.
+        NSURLComponents *cmps = [NSURLComponents componentsWithURL:url
+                                          resolvingAgainstBaseURL:NO];
+        NSString *target = nil;
+        for (NSURLQueryItem *q in cmps.queryItems) {
+            if ([q.name isEqualToString:@"url"]) { target = q.value; break; }
+        }
+        NSString *event = nil;
+        if ([path isEqualToString:@"/delete-bookmark"])  event = @"NBDeleteBookmark";
+        else if ([path isEqualToString:@"/delete-readlater"]) event = @"NBDeleteReadLater";
+        else event = @"NBToggleReadLater";
+        if (target && event) {
+            NSLog(@"[scheme] → %@ url=%@", event, target);
+            [[NSNotificationCenter defaultCenter]
+                postNotificationName:event object:nil userInfo:@{@"url": target}];
+        }
+        NSData *ok = [@"{\"ok\":true}" dataUsingEncoding:NSUTF8StringEncoding];
+        return new StaticResourceHandler(ok, @"application/json");
     }
 
     Route route{};

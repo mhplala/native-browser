@@ -29,11 +29,15 @@ public:
     }
 
     void OnRegisterCustomSchemes(CefRawPtr<CefSchemeRegistrar> registrar) override {
+        // Must mirror the flags in CEFBridge.mm exactly — both processes
+        // need to agree on the scheme's options or the helper falls back
+        // to default (non-fetchable) handling.
         registrar->AddCustomScheme(
             "app",
             CEF_SCHEME_OPTION_STANDARD |
             CEF_SCHEME_OPTION_SECURE |
-            CEF_SCHEME_OPTION_CORS_ENABLED);
+            CEF_SCHEME_OPTION_CORS_ENABLED |
+            CEF_SCHEME_OPTION_FETCH_ENABLED);
     }
 
 private:

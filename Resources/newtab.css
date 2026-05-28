@@ -487,9 +487,40 @@ button { font: inherit; color: inherit; }
 }
 .bm-add:hover .bm-icon { color: var(--fg1); border-color: var(--fg2); }
 
-/* Image-backed bookmark tile — used when we have a favicon */
-.bm-icon img { width: 22px; height: 22px; }
+/* Image-backed bookmark tile — used when we have a favicon. We request
+ * 64px from the s2 proxy and crisply downscale here, otherwise on Retina
+ * the icon is upscaled from 32 → 44 device px and looks fuzzy. */
+.bm-icon img {
+  width: 22px;
+  height: 22px;
+  image-rendering: -webkit-optimize-contrast;
+}
 .bm-icon.letter img { display: none; }
+
+/* Tile wrapper — needed so we can overlay the hover × button without
+ * making the bookmark itself a non-anchor. */
+.bm-wrap {
+  position: relative;
+}
+.bm-del {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  width: 18px; height: 18px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--fg1);
+  color: var(--bg);
+  display: grid; place-items: center;
+  cursor: pointer;
+  opacity: 0;
+  transform: scale(.7);
+  transition: opacity .12s ease, transform .12s ease;
+  z-index: 2;
+}
+.bm-wrap:hover .bm-del { opacity: 1; transform: scale(1); }
+.bm-del:hover { background: #d33; }
+.bm-del:active { transform: scale(.9); }
 
 .bookmarks-empty {
   grid-column: 1 / -1;
@@ -505,21 +536,61 @@ button { font: inherit; color: inherit; }
 .rl-row {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
   padding: 10px 14px;
   border-bottom: 1px solid var(--border-soft);
   cursor: pointer;
-  transition: background-color .12s ease, padding-left .15s ease;
+  transition: background-color .12s ease;
   color: inherit;
   text-decoration: none;
 }
-.rl-row:hover {
-  background: var(--glass-hi);
-  padding-left: 18px;
-}
+.rl-row:hover { background: var(--glass-hi); }
 .rl-row:last-child { border-bottom: none; }
-.rl-row.done { opacity: .45; }
-.rl-row.done .history-title { text-decoration: line-through; }
+.rl-row.done .history-title {
+  text-decoration: line-through;
+  color: var(--fg3);
+}
+
+/* Read-later check (toggle is_read) */
+.rl-check {
+  width: 18px; height: 18px;
+  border-radius: 50%;
+  border: 1.5px solid var(--border);
+  background: transparent;
+  display: grid; place-items: center;
+  cursor: pointer;
+  color: var(--bg);
+  flex-shrink: 0;
+  transition: background-color .12s ease, border-color .12s ease;
+  padding: 0;
+}
+.rl-check:hover { border-color: var(--fg2); }
+.rl-row.done .rl-check {
+  background: var(--fg1);
+  border-color: var(--fg1);
+}
+.rl-check svg { display: block; }
+
+/* Read-later × delete — only on hover, mirrors bookmark del button */
+.rl-del {
+  width: 22px; height: 22px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--fg4);
+  display: grid; place-items: center;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity .12s ease, color .12s ease, background-color .12s ease;
+  flex-shrink: 0;
+  padding: 0;
+}
+.rl-row:hover .rl-del { opacity: 1; }
+.rl-del:hover {
+  color: #d33;
+  background: rgba(0,0,0,0.05);
+}
+.rl-del:active { transform: scale(.9); }
 
 /* ───────────────── Feed empty state ───────────────── */
 .feed-empty {

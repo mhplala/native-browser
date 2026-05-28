@@ -157,7 +157,12 @@ public:
             "app",
             CEF_SCHEME_OPTION_STANDARD |
             CEF_SCHEME_OPTION_SECURE |
-            CEF_SCHEME_OPTION_CORS_ENABLED);
+            CEF_SCHEME_OPTION_CORS_ENABLED |
+            // Without FETCH_ENABLED, Chromium blocks fetch() requests to
+            // this scheme at the JS layer — the request never reaches our
+            // scheme handler. Symptom: app://newtab/bookmarks.json returns
+            // a TypeError before the handler logs anything.
+            CEF_SCHEME_OPTION_FETCH_ENABLED);
     }
 
 private:

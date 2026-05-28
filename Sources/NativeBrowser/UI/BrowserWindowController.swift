@@ -86,9 +86,36 @@ final class BrowserWindowController: NSWindowController, NSToolbarDelegate {
             guard let self else { return event }
             return self.handleKeyDown(event)
         }
+        wireNewtabMutations()
     }
 
     required init?(coder: NSCoder) { nil }
+
+    // Notifications fired from AppSchemeHandler when the newtab page hits a
+    // mutation endpoint (delete-bookmark / delete-readlater / toggle-readlater).
+    // We add observers in init's tail (via wireNewtabMutations) and route to
+    // the matching store. queue: .main keeps callbacks on the main thread.
+    @MainActor
+    private func wireNewtabMutations() {
+        let nc = NotificationCenter.default
+        nc.addObserver(forName: .init("NBDeleteBookmark"), object: nil, queue: .main) { [weak self] note in
+            guard let url = note.userInfo?["url"] as? String else { return }
+            MainActor.assumeIsolated { self?.bookmarksStore?.remove(url: url) }
+        }
+        nc.addObserver(forName: .init("NBDeleteReadLater"), object: nil, queue: .main) { [weak self] note in
+            guard let url = note.userInfo?["url"] as? String else { return }
+            MainActor.assumeIsolated { self?.readLaterStore?.remove(url: url) }
+        }
+        nc.addObserver(forName: .init("NBToggleReadLater"), object: nil, queue: .main) { [weak self] note in
+            guard let url = note.userInfo?["url"] as? String,
+                  let store = self?.readLaterStore else { return }
+            MainActor.assumeIsolated {
+                // Find current is_read and flip
+                let current = store.all().first(where: { $0.url == url })?.isRead ?? false
+                store.setRead(url: url, !current)
+            }
+        }
+    }
 
     override func close() {
         NSLog("BrowserWindowController.close")
@@ -606,19 +633,31 @@ final class BrowserWindowController: NSWindowController, NSToolbarDelegate {
     // MARK: - Bookmark / read-later actions
 
     @objc private func openBookmarks() {
+        NSLog("[bookmark] click — store=%@ target=%@",
+              bookmarksStore == nil ? "nil" : "ok",
+              String(describing: currentSavableTarget()))
         guard let store = bookmarksStore,
-              let (url, title) = currentSavableTarget() else { return }
+              let (url, title) = currentSavableTarget() else {
+            NSLog("[bookmark] skipped — no store or no savable target")
+            return
+        }
         if store.contains(url: url) {
+            NSLog("[bookmark] removing %@", url)
             store.remove(url: url)
         } else {
+            NSLog("[bookmark] adding %@ (title=%@)", url, title)
             store.add(url: url, title: title)
         }
         refreshBookmarkButton()
     }
 
     @objc private func openReadLater() {
+        NSLog("[readlater] click — store=%@ target=%@",
+              readLaterStore == nil ? "nil" : "ok",
+              String(describing: currentSavableTarget()))
         guard let store = readLaterStore,
               let (url, title) = currentSavableTarget() else { return }
+        NSLog("[readlater] adding %@", url)
         store.add(url: url, title: title)
     }
 
@@ -640,11 +679,11 @@ final class BrowserWindowController: NSWindowController, NSToolbarDelegate {
     private func refreshBookmarkButton() {
         let target = currentSavableTarget()
         let isBookmarked = target.map { bookmarksStore?.contains(url: $0.url) ?? false } ?? false
+        let symbol = isBookmarked ? "star.fill" : "star"
+        NSLog("[bookmark] refresh — enabled=%@ symbol=%@ url=%@",
+              target != nil ? "true" : "false", symbol, target?.url ?? "nil")
         bookmarkItem?.isEnabled = target != nil
-        bookmarkItem?.image = NSImage(
-            systemSymbolName: isBookmarked ? "star.fill" : "star",
-            accessibilityDescription: "收藏"
-        )
+        bookmarkItem?.image = NSImage(systemSymbolName: symbol, accessibilityDescription: "收藏")
     }
 
     @objc private func showAbout() {

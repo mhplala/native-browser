@@ -138,8 +138,16 @@ final class BookmarksStore {
                   addedAt: Int64($0.addedAt.timeIntervalSince1970 * 1000))
         }
         guard let data = try? JSONEncoder().encode(payload),
-              let path = BookmarksStore.snapshotPath() else { return }
-        try? data.write(to: path, options: .atomic)
+              let path = BookmarksStore.snapshotPath() else {
+            NSLog("[bookmark] writeSnapshot: encode or path failed")
+            return
+        }
+        do {
+            try data.write(to: path, options: .atomic)
+            NSLog("[bookmark] writeSnapshot wrote %d bytes to %@", data.count, path.path)
+        } catch {
+            NSLog("[bookmark] writeSnapshot failed: %@", String(describing: error))
+        }
     }
 
     nonisolated static func snapshotPath() -> URL? {
