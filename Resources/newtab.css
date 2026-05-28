@@ -638,13 +638,20 @@ button { font: inherit; color: inherit; }
   flex: 1;
   min-height: 120px;
   display: flex;
+  /* MUST be column — without this, default row direction stretches each
+   * .rl-row to fill the card's height (cross-axis stretch), and the row's
+   * content ends up vertically centered with huge empty space above and
+   * below. */
+  flex-direction: column;
 }
 .readlater-empty {
   padding: 18px 16px;
   display: flex;
   flex-direction: column;
   gap: 4px;
-  justify-content: center;
+  /* Push the empty-state block into the middle of the column when it's
+   * the only child (margin: auto on a flex item is a vertical centre). */
+  margin: auto;
 }
 .readlater-empty-title {
   font-size: 13px;
