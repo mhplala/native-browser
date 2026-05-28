@@ -541,15 +541,27 @@ final class BrowserWindowController: NSWindowController, NSToolbarDelegate {
         pill.onClose = { [weak self] in self?.tabManager.closeTab(id: uuid) }
     }
 
-    /// Index of the flexible space that sits immediately before Item.newTab.
-    /// Falls back to the position of Item.newTab itself if no flex space precedes it.
+    /// Index of the SECOND flexible space — the one that marks the right
+    /// boundary of the centre group (address bar / tab pills). The first
+    /// flex sits between the nav buttons and the centre; the second sits
+    /// between the centre and the right toolbar group (bookmark, readLater,
+    /// newTab, menu). Pills + the address bar live between these two
+    /// flexes; inserting at the second flex's position drops them right
+    /// where the centre group ends.
+    ///
+    /// Was previously "flex immediately before Item.newTab", but once we
+    /// added bookmark/readLater between the centre flex and newTab, that
+    /// heuristic broke and pulled the pills into the right group — visible
+    /// as the toolbar collapsing into one merged pill.
     private func rightFlexIndex(in toolbar: NSToolbar) -> Int {
-        guard let newTabIdx = toolbar.items.firstIndex(where: { $0.itemIdentifier == Item.newTab })
-        else { return toolbar.items.count }
-        if newTabIdx > 0, toolbar.items[newTabIdx - 1].itemIdentifier == .flexibleSpace {
-            return newTabIdx - 1
+        var seen = 0
+        for (i, item) in toolbar.items.enumerated() {
+            if item.itemIdentifier == .flexibleSpace {
+                seen += 1
+                if seen == 2 { return i }
+            }
         }
-        return newTabIdx
+        return toolbar.items.count
     }
 
     private func pillIdentifier(for tabID: UUID) -> NSToolbarItem.Identifier {
