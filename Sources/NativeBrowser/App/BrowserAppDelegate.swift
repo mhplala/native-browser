@@ -4,6 +4,8 @@ import AppKit
 final class BrowserAppDelegate: NSObject, NSApplicationDelegate {
     private var windowController: BrowserWindowController?
     private var historyStore: HistoryStore?
+    private var bookmarksStore: BookmarksStore?
+    private var readLaterStore: ReadLaterStore?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         // Install the menu bar before creating any windows. Without an
@@ -11,7 +13,7 @@ final class BrowserAppDelegate: NSObject, NSApplicationDelegate {
         // never dispatch — they ride on the menu items' key equivalents.
         MainMenuBuilder.install()
 
-        ensureHistoryStore()
+        ensureStores()
 
         let tabManager = TabManager { [weak self] url in
             #if CEF_ENABLED
@@ -21,24 +23,32 @@ final class BrowserAppDelegate: NSObject, NSApplicationDelegate {
             #endif
         }
 
-        let controller = BrowserWindowController(tabManager: tabManager)
+        let controller = BrowserWindowController(
+            tabManager: tabManager,
+            bookmarksStore: bookmarksStore,
+            readLaterStore: readLaterStore
+        )
         windowController = controller
         controller.showWindow(nil)
         NSApp.activate(ignoringOtherApps: true)
     }
 
+    /// Open the three SQLite stores under Application Support. Failures are
+    /// non-fatal — the affected feature just stops persisting until restart.
     @MainActor
-    private func ensureHistoryStore() {
+    private func ensureStores() {
         guard historyStore == nil else { return }
         do {
-            let appSupport = try FileManager.default.url(
+            let dir = try FileManager.default.url(
                 for: .applicationSupportDirectory, in: .userDomainMask,
                 appropriateFor: nil, create: true
-            )
-            let dbURL = appSupport.appendingPathComponent("NativeBrowser/history.sqlite")
-            historyStore = try HistoryStore(path: dbURL)
+            ).appendingPathComponent("NativeBrowser", isDirectory: true)
+
+            historyStore   = try HistoryStore(path: dir.appendingPathComponent("history.sqlite"))
+            bookmarksStore = try BookmarksStore(path: dir.appendingPathComponent("bookmarks.sqlite"))
+            readLaterStore = try ReadLaterStore(path: dir.appendingPathComponent("readlater.sqlite"))
         } catch {
-            NSLog("NativeBrowser: failed to open history DB: \(error). Visit recording disabled.")
+            NSLog("NativeBrowser: failed to open persistent stores: \(error)")
         }
     }
 
@@ -50,17 +60,14 @@ final class BrowserAppDelegate: NSObject, NSApplicationDelegate {
         // button is wired in BrowserWindow.init to explicitly call
         // NSApp.terminate when clicked, so window-close → app-quit still
         // works for the legitimate path.
-        NSLog("BrowserAppDelegate.applicationShouldTerminateAfterLastWindowClosed → false")
         return false
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        NSLog("BrowserAppDelegate.applicationShouldTerminate")
         return .terminateNow
     }
 
     func applicationWillTerminate(_ notification: Notification) {
-        NSLog("BrowserAppDelegate.applicationWillTerminate")
         windowController?.close()
 
         #if CEF_ENABLED

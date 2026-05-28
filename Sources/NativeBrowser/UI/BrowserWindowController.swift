@@ -5,6 +5,8 @@ final class BrowserWindowController: NSWindowController, NSToolbarDelegate {
 
     // MARK: - Dependencies
     private let tabManager: TabManager
+    private let bookmarksStore: BookmarksStore?
+    private let readLaterStore: ReadLaterStore?
 
     // MARK: - Static toolbar item identifiers
     private enum Item {
@@ -24,6 +26,7 @@ final class BrowserWindowController: NSWindowController, NSToolbarDelegate {
     private var backItem: NSToolbarItem?
     private var forwardItem: NSToolbarItem?
     private var reloadItem: NSToolbarItem?
+    private var bookmarkItem: NSToolbarItem?
     private var addressItem: AddressToolbarItem!
 
     // MARK: - View management
@@ -35,8 +38,12 @@ final class BrowserWindowController: NSWindowController, NSToolbarDelegate {
 
     // MARK: - Init
 
-    init(tabManager: TabManager) {
+    init(tabManager: TabManager,
+         bookmarksStore: BookmarksStore? = nil,
+         readLaterStore: ReadLaterStore? = nil) {
         self.tabManager = tabManager
+        self.bookmarksStore = bookmarksStore
+        self.readLaterStore = readLaterStore
 
         let window = BrowserWindow(
             contentRect: NSRect(x: 0, y: 0, width: 1180, height: 760),
@@ -215,8 +222,9 @@ final class BrowserWindowController: NSWindowController, NSToolbarDelegate {
         case Item.address:
             return makeAddressItem()
         case Item.bookmark:
-            return makeNativeItem(id: itemIdentifier, symbol: "star",
-                                  label: "收藏", action: #selector(openBookmarks))
+            bookmarkItem = makeNativeItem(id: itemIdentifier, symbol: "star",
+                                          label: "收藏", action: #selector(openBookmarks))
+            return bookmarkItem
         case Item.readLater:
             return makeNativeItem(id: itemIdentifier, symbol: "bookmark",
                                   label: "稍后阅读", action: #selector(openReadLater))
@@ -577,6 +585,7 @@ final class BrowserWindowController: NSWindowController, NSToolbarDelegate {
         if addressItem?.currentEditor() == nil {
             addressItem?.stringValue = addressBarText(for: state)
         }
+        refreshBookmarkButton()
     }
 
     // MARK: - Toolbar actions
@@ -594,24 +603,48 @@ final class BrowserWindowController: NSWindowController, NSToolbarDelegate {
         tabManager.createTab(url: "app://newtab")
     }
 
-    // MARK: - Feature stubs
-    // Each toolbar entry-point currently throws up a placeholder alert.
-    // Backend lands later — when it does, swap the body of each action
-    // (add the current page to bookmarks, open the manage panel, etc.).
+    // MARK: - Bookmark / read-later actions
 
     @objc private func openBookmarks() {
-        comingSoon(feature: "收藏", note: "未来支持: ⌘D 加当前页, 工具栏图标切换状态, newtab 网格管理")
-    }
-    @objc private func openReadLater() {
-        comingSoon(feature: "稍后阅读", note: "未来支持: ⌘⇧D 保存当前页, newtab 队列展示已读/未读")
+        guard let store = bookmarksStore,
+              let (url, title) = currentSavableTarget() else { return }
+        if store.contains(url: url) {
+            store.remove(url: url)
+        } else {
+            store.add(url: url, title: title)
+        }
+        refreshBookmarkButton()
     }
 
-    private func comingSoon(feature: String, note: String) {
-        let a = NSAlert()
-        a.messageText = "\(feature) — 即将到来"
-        a.informativeText = note
-        a.alertStyle = .informational
-        a.runModal()
+    @objc private func openReadLater() {
+        guard let store = readLaterStore,
+              let (url, title) = currentSavableTarget() else { return }
+        store.add(url: url, title: title)
+    }
+
+    /// Active tab's URL + title if it's a real navigable URL we'd save —
+    /// skips empty state and our own app:// scheme pages.
+    private func currentSavableTarget() -> (url: String, title: String)? {
+        let tab = tabManager.activeTab
+        let url = tab.state.displayURL
+        guard !url.isEmpty,
+              !url.hasPrefix("app://"),
+              !url.hasPrefix("about:") else { return nil }
+        let title = tab.state.title.isEmpty ? url : tab.state.title
+        return (url, title)
+    }
+
+    /// Swap the bookmark button's icon between outline / filled to mirror
+    /// whether the active tab's URL is already bookmarked. Disabled when
+    /// there's nothing savable (newtab, blank).
+    private func refreshBookmarkButton() {
+        let target = currentSavableTarget()
+        let isBookmarked = target.map { bookmarksStore?.contains(url: $0.url) ?? false } ?? false
+        bookmarkItem?.isEnabled = target != nil
+        bookmarkItem?.image = NSImage(
+            systemSymbolName: isBookmarked ? "star.fill" : "star",
+            accessibilityDescription: "收藏"
+        )
     }
 
     @objc private func showAbout() {

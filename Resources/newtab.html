@@ -68,6 +68,19 @@
       </div>
     </section>
 
+    <!-- ───────── Bookmarks (real, from BookmarksStore) ───────── -->
+    <section class="block-section">
+      <div class="section-hd">
+        <h2>收藏</h2>
+        <span id="bookmarksMeta" class="meta-text"></span>
+      </div>
+      <div id="bookmarksGrid" class="bookmarks">
+        <div class="bookmarks-empty" id="bookmarksEmpty">
+          收藏的网页会出现在这里 — 用工具栏 ★ 按钮添加当前页
+        </div>
+      </div>
+    </section>
+
     <!-- ───────── History + Read later (side by side) ───────── -->
     <section class="split-section">
       <div class="split-col">
@@ -82,10 +95,10 @@
       <div class="split-col">
         <div class="section-hd">
           <h2>稍后阅读</h2>
-          <button class="hd-link" data-action="readlater-add">+ 当前页</button>
+          <span id="readLaterMeta" class="meta-text"></span>
         </div>
-        <div class="readlater glass">
-          <div class="readlater-empty">
+        <div id="readLaterList" class="readlater glass">
+          <div class="readlater-empty" id="readLaterEmpty">
             <div class="readlater-empty-title">阅读队列是空的</div>
             <div class="readlater-empty-sub">工具栏 🔖 按钮保存当前页面</div>
           </div>
@@ -219,6 +232,119 @@
       }
     }
 
+    // ───── Bookmarks (real, from BookmarksStore via app://newtab/bookmarks.json) ─────
+    async function loadBookmarks() {
+      try {
+        const res = await fetch("app://newtab/bookmarks.json", { cache: "no-store" });
+        if (!res.ok) throw new Error();
+        renderBookmarks(await res.json());
+      } catch { renderBookmarks([]); }
+    }
+    function renderBookmarks(rows) {
+      const grid = document.getElementById("bookmarksGrid");
+      const empty = document.getElementById("bookmarksEmpty");
+      const meta = document.getElementById("bookmarksMeta");
+      grid.querySelectorAll(".bm").forEach(n => n.remove());
+      if (!rows.length) {
+        empty.style.display = "";
+        meta.textContent = "";
+        return;
+      }
+      empty.style.display = "none";
+      meta.textContent = rows.length + " 项";
+      for (const item of rows) {
+        const a = document.createElement("a");
+        a.className = "bm";
+        a.href = item.url;
+        a.title = item.title || item.url;
+
+        const ico = document.createElement("div");
+        ico.className = "bm-icon";
+        const img = document.createElement("img");
+        img.alt = "";
+        img.loading = "lazy";
+        img.referrerPolicy = "no-referrer";
+        const f = favicon(item.url);
+        if (f) {
+          img.src = f;
+          img.onerror = () => {
+            ico.classList.add("letter");
+            ico.textContent = letterFor(item);
+          };
+          ico.appendChild(img);
+        } else {
+          ico.classList.add("letter");
+          ico.textContent = letterFor(item);
+        }
+
+        const label = document.createElement("div");
+        label.className = "bm-label";
+        label.textContent = item.title || shortHost(item.url);
+
+        a.appendChild(ico);
+        a.appendChild(label);
+        grid.appendChild(a);
+      }
+    }
+
+    // ───── Read later (real, from ReadLaterStore via app://newtab/readlater.json) ─────
+    async function loadReadLater() {
+      try {
+        const res = await fetch("app://newtab/readlater.json", { cache: "no-store" });
+        if (!res.ok) throw new Error();
+        renderReadLater(await res.json());
+      } catch { renderReadLater([]); }
+    }
+    function renderReadLater(rows) {
+      const list = document.getElementById("readLaterList");
+      const empty = document.getElementById("readLaterEmpty");
+      const meta = document.getElementById("readLaterMeta");
+      list.querySelectorAll(".rl-row").forEach(n => n.remove());
+      if (!rows.length) {
+        empty.style.display = "";
+        meta.textContent = "";
+        return;
+      }
+      empty.style.display = "none";
+      const unread = rows.filter(r => !r.isRead).length;
+      meta.textContent = unread > 0 ? unread + " 待读" : rows.length + " 项";
+      for (const item of rows) {
+        const a = document.createElement("a");
+        a.className = "rl-row" + (item.isRead ? " done" : "");
+        a.href = item.url;
+
+        const ico = document.createElement("div");
+        ico.className = "history-fav";
+        const img = document.createElement("img");
+        img.alt = ""; img.loading = "lazy"; img.referrerPolicy = "no-referrer";
+        const f = favicon(item.url);
+        if (f) {
+          img.src = f;
+          img.onerror = () => {
+            ico.classList.add("letter");
+            ico.textContent = letterFor(item);
+          };
+          ico.appendChild(img);
+        } else {
+          ico.classList.add("letter");
+          ico.textContent = letterFor(item);
+        }
+
+        const txt = document.createElement("div");
+        txt.className = "history-text";
+        const t = document.createElement("div");
+        t.className = "history-title";
+        t.textContent = item.title || shortHost(item.url);
+        const u = document.createElement("div");
+        u.className = "history-url";
+        u.textContent = shortHost(item.url);
+        txt.appendChild(t); txt.appendChild(u);
+
+        a.appendChild(ico); a.appendChild(txt);
+        list.appendChild(a);
+      }
+    }
+
     // ───── Engine chips ─────
     function renderEngines() {
       const row = document.querySelector(".engines");
@@ -259,6 +385,17 @@
     refreshClock();
     setInterval(refreshClock, 30 * 1000);
     loadHistory();
+    loadBookmarks();
+    loadReadLater();
+    // Refresh real-data sections when the tab regains focus — picks up
+    // changes made via toolbar star/bookmark buttons in other tabs.
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible") {
+        loadHistory();
+        loadBookmarks();
+        loadReadLater();
+      }
+    });
   </script>
 </body>
 </html>

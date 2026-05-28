@@ -33,22 +33,20 @@ bool RouteFor(NSString *path, Route &out) {
     return false;
 }
 
-/// Path of the JSON snapshot HistoryStore keeps refreshed. Must match
-/// HistoryStore.snapshotPath() in Swift — sits in Application Support next
-/// to history.sqlite.
-NSData *LoadRecentHistoryJSON() {
+/// Read a snapshot JSON file Swift keeps refreshed under
+/// `Application Support/NativeBrowser/`. Falls back to `[]` so the page can
+/// always render an empty-state if the file isn't there yet.
+NSData *LoadSnapshotJSON(NSString *filename) {
     NSURL *appSupport = [[NSFileManager defaultManager]
         URLForDirectory:NSApplicationSupportDirectory
                inDomain:NSUserDomainMask
       appropriateForURL:nil
                  create:NO
                   error:nil];
-    if (!appSupport) return nil;
+    if (!appSupport) return [@"[]" dataUsingEncoding:NSUTF8StringEncoding];
     NSURL *file = [[appSupport URLByAppendingPathComponent:@"NativeBrowser" isDirectory:YES]
-                                  URLByAppendingPathComponent:@"newtab-recent.json"];
+                                  URLByAppendingPathComponent:filename];
     NSData *data = [NSData dataWithContentsOfURL:file];
-    // If the file doesn't exist yet (no visits recorded), serve an empty list
-    // so the page can still render its empty-state.
     return data ?: [@"[]" dataUsingEncoding:NSUTF8StringEncoding];
 }
 
@@ -123,10 +121,20 @@ CefRefPtr<CefResourceHandler> AppSchemeHandlerFactory::Create(
         return new StaticResourceHandler(nil, @"text/plain");
     }
 
-    // Dynamic endpoint: most-recently-visited rows, read from the snapshot
-    // file HistoryStore keeps refreshed on every visit.
+    // Dynamic endpoints: each Swift store (History / Bookmarks / ReadLater)
+    // writes a JSON snapshot file on every mutation. The newtab page fetches
+    // these to render its real-data sections.
     if ([path isEqualToString:@"/history.json"]) {
-        return new StaticResourceHandler(LoadRecentHistoryJSON(), @"application/json");
+        return new StaticResourceHandler(LoadSnapshotJSON(@"newtab-recent.json"),
+                                         @"application/json");
+    }
+    if ([path isEqualToString:@"/bookmarks.json"]) {
+        return new StaticResourceHandler(LoadSnapshotJSON(@"bookmarks.json"),
+                                         @"application/json");
+    }
+    if ([path isEqualToString:@"/readlater.json"]) {
+        return new StaticResourceHandler(LoadSnapshotJSON(@"readlater.json"),
+                                         @"application/json");
     }
 
     Route route{};
