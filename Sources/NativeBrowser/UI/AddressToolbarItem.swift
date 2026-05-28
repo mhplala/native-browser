@@ -15,7 +15,7 @@ final class AddressToolbarItem: NSSearchToolbarItem, NSSearchFieldDelegate {
     override init(itemIdentifier: NSToolbarItem.Identifier) {
         super.init(itemIdentifier: itemIdentifier)
         let field = searchField
-        field.placeholderString = "Search or enter URL"
+        field.placeholderString = "输入网址或开始搜索"
         field.font = .systemFont(ofSize: 13.5)
         // Deliberately do NOT wire target/action on the search field —
         // NSSearchField fires its action on focus loss as well as on

@@ -9,16 +9,26 @@
   <div class="bg-noise" aria-hidden="true"></div>
 
   <main class="page">
+
+    <!-- ───────── Hero: time + greeting + weather entry ───────── -->
     <header class="hero">
-      <div class="meta">
-        <span class="live" aria-hidden="true"></span>
-        <time id="clock"></time>
-        <span class="dot" aria-hidden="true"></span>
-        <span id="date"></span>
+      <div class="hero-top">
+        <div class="meta">
+          <span class="live" aria-hidden="true"></span>
+          <time id="clock"></time>
+          <span class="dot" aria-hidden="true"></span>
+          <span id="date"></span>
+        </div>
+        <button class="chip weather-chip" data-action="weather-setup">
+          <span class="chip-icon">☀</span>
+          <span class="chip-label">设置位置</span>
+          <span class="chip-arrow">→</span>
+        </button>
       </div>
       <h1 id="greet"></h1>
     </header>
 
+    <!-- ───────── Search ───────── -->
     <section class="search-section">
       <form id="searchForm" class="search glass" autocomplete="off">
         <button type="button" id="engineToggle" class="engine" title="切换搜索引擎">
@@ -41,31 +51,101 @@
           </svg>
         </button>
       </form>
-
       <div class="engines"></div>
     </section>
 
-    <section class="history-section">
+    <!-- ───────── Bookmarks ───────── -->
+    <section class="block-section">
       <div class="section-hd">
-        <h2>最近访问</h2>
-        <span id="historyMeta" class="meta-text"></span>
+        <h2>收藏</h2>
+        <button class="hd-link" data-action="bookmarks-manage">管理 →</button>
       </div>
-      <div id="historyList" class="history glass">
-        <div class="history-empty" id="historyEmpty">还没有浏览记录</div>
+      <div class="bookmarks">
+        <button class="bm bm-add" data-action="bookmark-add" title="添加收藏">
+          <span class="bm-icon">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                 stroke-width="2.2" stroke-linecap="round">
+              <line x1="12" y1="5" x2="12" y2="19"></line>
+              <line x1="5" y1="12" x2="19" y2="12"></line>
+            </svg>
+          </span>
+          <span class="bm-label">添加</span>
+        </button>
+        <!-- bookmark tiles will be rendered here when there's data -->
       </div>
     </section>
+
+    <!-- ───────── Today's read (hero image + articles) ───────── -->
+    <section class="block-section">
+      <div class="section-hd">
+        <h2>今日精选</h2>
+        <button class="hd-link" data-action="feed-sources">订阅源 →</button>
+      </div>
+      <div class="feed-empty glass">
+        <div class="feed-empty-title">尚未添加内容来源</div>
+        <div class="feed-empty-sub">添加 RSS 订阅或 Unsplash 集合来填充这块</div>
+        <div class="feed-empty-actions">
+          <button class="btn-pill" data-action="feed-add-rss">+ 添加 RSS</button>
+          <button class="btn-pill ghost" data-action="feed-add-photo">+ 每日图片</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ───────── History + Read later (side by side) ───────── -->
+    <section class="split-section">
+      <div class="split-col">
+        <div class="section-hd">
+          <h2>最近访问</h2>
+          <span id="historyMeta" class="meta-text"></span>
+        </div>
+        <div id="historyList" class="history glass">
+          <div class="history-empty" id="historyEmpty">还没有浏览记录</div>
+        </div>
+      </div>
+      <div class="split-col">
+        <div class="section-hd">
+          <h2>稍后阅读</h2>
+          <button class="hd-link" data-action="readlater-add">+ 当前页</button>
+        </div>
+        <div class="readlater glass">
+          <div class="readlater-empty">
+            <div class="readlater-empty-title">阅读队列是空的</div>
+            <div class="readlater-empty-sub">点击 <kbd>⌘⇧S</kbd> 保存当前页面到稍后阅读</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ───────── Notes ───────── -->
+    <section class="block-section">
+      <div class="section-hd">
+        <h2>笔记</h2>
+        <button class="hd-link" data-action="notes-all">全部 →</button>
+      </div>
+      <form class="notes-compose glass" data-action="note-add">
+        <input
+          class="notes-input"
+          type="text"
+          placeholder="记一个想法… (回车保存)"
+          spellcheck="false"
+        >
+        <button class="btn-pill" type="submit" disabled>保存</button>
+      </form>
+      <div class="notes-grid">
+        <div class="notes-empty">还没有笔记</div>
+      </div>
+    </section>
+
   </main>
 
   <script>
-    // Search engines — clicking submits to the engine's real search URL.
-    // No backend, no fake data. Engine choice persists in localStorage.
+    // ───── Search engines (real, persists in localStorage) ─────
     const ENGINES = [
       { id: "google", label: "Google",     url: "https://www.google.com/search?q=",   mark: "G" },
       { id: "bing",   label: "Bing",       url: "https://www.bing.com/search?q=",     mark: "b" },
       { id: "baidu",  label: "百度",        url: "https://www.baidu.com/s?wd=",        mark: "百" },
       { id: "ddg",    label: "DuckDuckGo", url: "https://duckduckgo.com/?q=",         mark: "D" },
     ];
-
     let currentEngine = localStorage.getItem("nb.engine") || "google";
 
     function setEngine(id) {
@@ -78,7 +158,6 @@
         c.classList.toggle("active", c.dataset.id === id);
       });
     }
-
     function urlLooksLikeAddress(q) {
       if (/^https?:\/\//i.test(q)) return true;
       if (/^[a-z0-9-]+(\.[a-z0-9-]+)+(\/.*)?$/i.test(q)) return true;
@@ -86,7 +165,6 @@
       if (/^\d+\.\d+\.\d+\.\d+(:\d+)?(\/.*)?$/.test(q)) return true;
       return false;
     }
-
     function submitSearch(q) {
       const trimmed = q.trim();
       if (!trimmed) return;
@@ -99,10 +177,9 @@
       }
     }
 
-    // Time + greeting
+    // ───── Clock + greeting ─────
     function pad2(n) { return String(n).padStart(2, "0"); }
     const WEEKDAYS = ["星期日","星期一","星期二","星期三","星期四","星期五","星期六"];
-
     function refreshClock() {
       const d = new Date();
       document.getElementById("clock").textContent =
@@ -110,17 +187,15 @@
       document.getElementById("date").textContent =
         `${d.getMonth()+1} 月 ${d.getDate()} 日 · ${WEEKDAYS[d.getDay()]}`;
       const h = d.getHours();
-      const part =
+      document.getElementById("greet").textContent =
         h < 5  ? "深夜好" :
         h < 11 ? "早上好" :
         h < 13 ? "中午好" :
         h < 18 ? "下午好" :
         h < 22 ? "晚上好" : "夜深了";
-      document.getElementById("greet").textContent = part;
     }
 
-    // Recent visits — fetched from app://newtab/history.json, served from
-    // the JSON snapshot HistoryStore writes after every recordVisit.
+    // ───── Recent visits (real) ─────
     function favicon(url) {
       try {
         const host = new URL(url).hostname;
@@ -150,72 +225,44 @@
     async function loadHistory() {
       try {
         const res = await fetch("app://newtab/history.json", { cache: "no-store" });
-        if (!res.ok) throw new Error("status " + res.status);
-        const rows = await res.json();
-        renderHistory(rows);
-      } catch {
-        renderHistory([]);
-      }
+        if (!res.ok) throw new Error();
+        renderHistory(await res.json());
+      } catch { renderHistory([]); }
     }
     function renderHistory(rows) {
       const list = document.getElementById("historyList");
       const empty = document.getElementById("historyEmpty");
       const meta = document.getElementById("historyMeta");
       list.querySelectorAll(".history-row").forEach(n => n.remove());
-      if (!rows.length) {
-        empty.style.display = "";
-        meta.textContent = "";
-        return;
-      }
+      if (!rows.length) { empty.style.display = ""; meta.textContent = ""; return; }
       empty.style.display = "none";
       meta.textContent = rows.length + " 条";
       for (const item of rows) {
         const a = document.createElement("a");
-        a.className = "history-row";
-        a.href = item.url;
-
-        const ico = document.createElement("div");
-        ico.className = "history-fav";
+        a.className = "history-row"; a.href = item.url;
+        const ico = document.createElement("div"); ico.className = "history-fav";
         const img = document.createElement("img");
-        img.alt = "";
-        img.loading = "lazy";
-        img.referrerPolicy = "no-referrer";
+        img.alt = ""; img.loading = "lazy"; img.referrerPolicy = "no-referrer";
         const f = favicon(item.url);
         if (f) {
           img.src = f;
-          img.onerror = () => {
-            ico.classList.add("letter");
-            ico.textContent = letterFor(item);
-          };
+          img.onerror = () => { ico.classList.add("letter"); ico.textContent = letterFor(item); };
           ico.appendChild(img);
-        } else {
-          ico.classList.add("letter");
-          ico.textContent = letterFor(item);
-        }
-
-        const txt = document.createElement("div");
-        txt.className = "history-text";
-        const t = document.createElement("div");
-        t.className = "history-title";
+        } else { ico.classList.add("letter"); ico.textContent = letterFor(item); }
+        const txt = document.createElement("div"); txt.className = "history-text";
+        const t = document.createElement("div"); t.className = "history-title";
         t.textContent = item.title || shortHost(item.url);
-        const u = document.createElement("div");
-        u.className = "history-url";
+        const u = document.createElement("div"); u.className = "history-url";
         u.textContent = shortHost(item.url);
-        txt.appendChild(t);
-        txt.appendChild(u);
-
-        const when = document.createElement("div");
-        when.className = "history-time";
+        txt.appendChild(t); txt.appendChild(u);
+        const when = document.createElement("div"); when.className = "history-time";
         when.textContent = timeAgo(item.lastVisited);
-
-        a.appendChild(ico);
-        a.appendChild(txt);
-        a.appendChild(when);
+        a.appendChild(ico); a.appendChild(txt); a.appendChild(when);
         list.appendChild(a);
       }
     }
 
-    // Wire up
+    // ───── Engine chips ─────
     function renderEngines() {
       const row = document.querySelector(".engines");
       row.innerHTML = "";
@@ -225,17 +272,25 @@
         chip.className = "engine-chip" + (e.id === currentEngine ? " active" : "");
         chip.dataset.id = e.id;
         const m = document.createElement("span");
-        m.className = "engine-chip-mark";
-        m.textContent = e.mark;
-        const l = document.createElement("span");
-        l.textContent = e.label;
-        chip.appendChild(m);
-        chip.appendChild(l);
+        m.className = "engine-chip-mark"; m.textContent = e.mark;
+        const l = document.createElement("span"); l.textContent = e.label;
+        chip.appendChild(m); chip.appendChild(l);
         chip.addEventListener("click", () => setEngine(e.id));
         row.appendChild(chip);
       }
     }
 
+    // ───── Action stubs — wire up to native bridge later ─────
+    // Each data-action is the entry point for the future feature.
+    // Right now they just log; this is the design preview only.
+    document.addEventListener("click", (e) => {
+      const t = e.target.closest("[data-action]");
+      if (!t) return;
+      const action = t.dataset.action;
+      console.log("[newtab] action:", action);
+    });
+
+    // ───── Wire up ─────
     document.getElementById("searchForm").addEventListener("submit", (e) => {
       e.preventDefault();
       submitSearch(document.getElementById("searchInput").value);
@@ -244,6 +299,14 @@
       const idx = ENGINES.findIndex(e => e.id === currentEngine);
       setEngine(ENGINES[(idx + 1) % ENGINES.length].id);
     });
+    // Notes compose: enable submit button when there's content
+    {
+      const form = document.querySelector(".notes-compose");
+      const input = form.querySelector(".notes-input");
+      const btn = form.querySelector("button");
+      input.addEventListener("input", () => { btn.disabled = !input.value.trim(); });
+      form.addEventListener("submit", (e) => { e.preventDefault(); /* design preview only */ });
+    }
 
     setEngine(currentEngine);
     renderEngines();

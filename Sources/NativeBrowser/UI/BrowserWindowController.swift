@@ -252,7 +252,7 @@ final class BrowserWindowController: NSWindowController, NSToolbarDelegate {
     private func makeAddressItem() -> NSToolbarItem {
         let item = AddressToolbarItem(itemIdentifier: Item.address)
         item.label = "Address"
-        item.toolTip = "Search or enter URL"
+        item.toolTip = "输入网址或开始搜索"
         item.onSubmit = { [weak self] text in
             guard let self else { return }
             guard let url = URLNormalizer.normalize(text) else { return }
@@ -485,8 +485,19 @@ final class BrowserWindowController: NSWindowController, NSToolbarDelegate {
 
         // Keep address bar text in sync for the next expansion when collapsed
         if !isExpanded {
-            addressItem?.stringValue = activeTab.state.displayURL
+            addressItem?.stringValue = addressBarText(for: activeTab.state)
         }
+    }
+
+    /// Text shown in the address bar for a given tab state.
+    ///
+    /// Internal `app://` pages (newtab, future settings/history pages) show
+    /// **nothing** — that lets the placeholder ("输入网址或开始搜索") come
+    /// through, which is exactly the Safari/Chrome new-tab UX. The user
+    /// shouldn't see `app://newtab/` staring back at them when they expand
+    /// the bar to type a URL.
+    private func addressBarText(for state: BrowserState) -> String {
+        state.displayURL.hasPrefix("app://") ? "" : state.displayURL
     }
 
     /// Insert a tab pill into the toolbar AND refresh its content + callbacks.
@@ -539,7 +550,7 @@ final class BrowserWindowController: NSWindowController, NSToolbarDelegate {
         let symbol = state.isLoading ? "xmark" : "arrow.clockwise"
         reloadItem?.image = NSImage(systemSymbolName: symbol, accessibilityDescription: "Reload")
         if addressItem?.currentEditor() == nil {
-            addressItem?.stringValue = state.displayURL
+            addressItem?.stringValue = addressBarText(for: state)
         }
     }
 
