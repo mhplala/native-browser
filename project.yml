@@ -1,0 +1,55 @@
+# xcodegen spec for the Xcode "provisioning shell" target.
+#
+# This file is NOT how the real browser is built. scripts/build.sh
+# remains the source of truth. The .xcodeproj generated here exists
+# purely to give us a Signing & Capabilities UI for Stev Wang's
+# Apple Developer team — so we can click "+ Keychain Sharing" and have
+# Xcode auto-create the App ID + Mac App Development provisioning
+# profile that includes keychain-access-groups (which is what unlocks
+# Chromium's Touch ID platform authenticator).
+#
+# Regenerate the project after editing this file:
+#     xcodegen generate
+#
+# Then in Xcode: open NativeBrowser.xcodeproj → select the
+# NativeBrowser target → Signing & Capabilities → "+ Capability" →
+# "Keychain Sharing" → add group:
+#     UK68KKX58X.dev.steve.nativebrowser.webauthn
+# Xcode will pull / create the profile under
+# ~/Library/MobileDevice/Provisioning Profiles/. Run scripts/embed-profile.sh
+# (or its successor) to copy that profile into the real .app bundle.
+
+name: NativeBrowser
+options:
+  minimumXcodeGenVersion: "2.38"
+  deploymentTarget:
+    macOS: "15.0"
+  developmentLanguage: en
+
+targets:
+  NativeBrowser:
+    type: application
+    platform: macOS
+    sources:
+      - path: Provisioning
+        # Keep the stub target tiny — just main.swift + entitlements.
+        excludes:
+          - "*.entitlements"
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.steve.nativebrowser
+        PRODUCT_NAME: NativeBrowser
+        DEVELOPMENT_TEAM: UK68KKX58X
+        CODE_SIGN_STYLE: Automatic
+        CODE_SIGN_IDENTITY: "Apple Development"
+        CODE_SIGN_ENTITLEMENTS: Provisioning/NativeBrowser.entitlements
+        # Auto-generate Info.plist from these keys — no separate plist
+        # file needed for the shell. The real Info.plist is at
+        # Resources/Info.plist for the bash build.
+        GENERATE_INFOPLIST_FILE: YES
+        MARKETING_VERSION: "0.1.0"
+        CURRENT_PROJECT_VERSION: "1"
+        INFOPLIST_KEY_CFBundleDisplayName: "NativeBrowser (Xcode signing shell)"
+        INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.developer-tools
+        MACOSX_DEPLOYMENT_TARGET: "15.0"
+        SWIFT_VERSION: "5.0"

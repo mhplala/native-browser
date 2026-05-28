@@ -3,5 +3,12 @@
 DerivedData/
 Build/
 Vendor/CEF/
-*.xcuserdata/
+# Xcode per-user state. `xcuserdata/` (no wildcard prefix) matches any
+# depth — including the nested NativeBrowser.xcodeproj/xcuserdata/… that
+# the old `*.xcuserdata/` pattern silently let through (`*.xcuserdata` is
+# parsed as "name ending in .xcuserdata", which never matches the bare
+# directory name `xcuserdata`).
+xcuserdata/
 *.xcuserstate
+# Machine-specific signing material — regenerate per dev machine via Xcode.
+embedded.provisionprofile

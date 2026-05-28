@@ -272,17 +272,33 @@
       <span class="orb"></span>
       <span>Copilot Browser</span>
     </div>
-    <div class="sidebar-sub">设计稿汇总 · 13 屏</div>
+    <div class="sidebar-sub">设计稿汇总 · 15 屏</div>
   </div>
 
   <div class="sidebar-section">主形态</div>
   <div class="sidebar-list">
 
+    <div class="item" data-id="fog-lab" data-file="fog-lab.html" data-name="Fog Lab · 4 个递进版本">
+      <div class="item-icon">🌫</div>
+      <div>
+        <div class="item-name">Fog Lab <span class="tag anim">新</span></div>
+        <div class="item-desc">4 版迷雾对比 · 挑一版集成</div>
+      </div>
+    </div>
+
+    <div class="item" data-id="generative" data-file="copilot-generative.html" data-name="Generative · 迷雾 + 生成 UI">
+      <div class="item-icon">✨</div>
+      <div>
+        <div class="item-name">Generative · 主推 <span class="tag anim">含 V1 雾</span></div>
+        <div class="item-desc">迷雾擦玻璃 · 每次 UI 不同</div>
+      </div>
+    </div>
+
     <div class="item" data-id="canvas-flow" data-file="copilot-canvas-flow.html" data-name="Canvas Flow · 用户旅程动画">
       <div class="item-icon">▶</div>
       <div>
-        <div class="item-name">Canvas Flow · 动画 <span class="tag anim">主推</span></div>
-        <div class="item-desc">6 阶段完整用户旅程</div>
+        <div class="item-name">Canvas Flow · 动画 <span class="tag anim">参考</span></div>
+        <div class="item-desc">卡片版完整用户旅程</div>
       </div>
     </div>
 
@@ -408,11 +424,11 @@
 <main class="main">
   <div class="topbar">
     <div class="crumb">
-      Copilot Browser / <strong id="crumb-name">Canvas Flow · 用户旅程动画</strong>
+      Copilot Browser / <strong id="crumb-name">Fog Lab · 4 个递进版本</strong>
     </div>
     <div class="topbar-actions">
       <button class="top-btn">
-        <span class="file-name" id="file-name">copilot-canvas-flow.html</span>
+        <span class="file-name" id="file-name">fog-lab.html</span>
       </button>
       <button class="top-btn" id="reload-btn">↻ 重载</button>
       <button class="top-btn" id="open-new-btn">↗ 新窗口</button>
@@ -423,7 +439,7 @@
     <div class="loading-overlay" id="loading">
       <div class="loading-orb"></div>
     </div>
-    <iframe id="preview-frame" src="copilot-canvas-flow.html"></iframe>
+    <iframe id="preview-frame" src="fog-lab.html"></iframe>
   </div>
 </main>
 
@@ -467,7 +483,7 @@
   if (hash && document.querySelector(`.item[data-id="${hash}"]`)) {
     selectItem(hash, false);
   } else {
-    selectItem('canvas-flow', false);
+    selectItem('fog-lab', false);
   }
 
   // 键盘导航

@@ -1,0 +1,1037 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <title>Copilot Generative — 迷雾 + 每次不一样的 UI</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg-desktop: linear-gradient(135deg, #d4dff0 0%, #ead5dd 50%, #d0e1d6 100%);
+      --bg-window-solid: #ffffff;
+      --bg-toolbar: rgba(245, 246, 248, 0.85);
+      --bg-sidebar: rgba(250, 250, 253, 0.88);
+      --text-primary: #1d1d1f;
+      --text-secondary: #6e6e73;
+      --text-tertiary: #a1a1a6;
+      --copilot-grad: linear-gradient(135deg, #7c3aed, #ec4899);
+      --copilot-purple: #7c3aed;
+      --copilot-pink: #ec4899;
+      --copilot-glow: rgba(124, 58, 237, 0.35);
+      --shadow-window: 0 30px 80px rgba(0,0,0,0.25);
+      --shadow-card: 0 2px 8px rgba(0,0,0,0.04), 0 0 0 0.5px rgba(0,0,0,0.06);
+    }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", sans-serif;
+      background: var(--bg-desktop);
+      min-height: 100vh;
+      padding: 24px;
+      color: var(--text-primary);
+      -webkit-font-smoothing: antialiased;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 14px;
+    }
+    .demo-state {
+      font-size: 12px;
+      color: var(--text-secondary);
+      text-align: center;
+      max-width: 700px;
+      line-height: 1.5;
+    }
+    .demo-state strong { color: var(--copilot-purple); }
+
+    .browser-window {
+      width: 1320px; max-width: 100%; height: 820px;
+      background: var(--bg-window-solid); border-radius: 12px;
+      overflow: hidden; box-shadow: var(--shadow-window);
+      display: flex; flex-direction: column;
+    }
+    .window-chrome {
+      background: var(--bg-toolbar);
+      border-bottom: 0.5px solid rgba(0,0,0,0.1);
+    }
+    .titlebar { display: flex; align-items: center; padding: 10px 14px 4px; gap: 14px; }
+    .traffic-lights { display: flex; gap: 8px; }
+    .light { width: 12px; height: 12px; border-radius: 50%; }
+    .light.red { background: #ff5f57; } .light.yellow { background: #febc2e; } .light.green { background: #28c840; }
+    .tabs { display: flex; flex: 1; gap: 2px; }
+    .tab {
+      padding: 6px 12px; border-radius: 8px; font-size: 12px;
+      background: white; color: var(--text-primary);
+      box-shadow: 0 1px 3px rgba(0,0,0,0.08);
+      display: flex; align-items: center; gap: 6px;
+    }
+    .tab .favicon { width: 12px; height: 12px; border-radius: 3px; background: #c00; }
+    .toolbar { display: flex; align-items: center; gap: 6px; padding: 6px 14px 10px; }
+    .toolbar-btn {
+      border: none; background: transparent;
+      width: 28px; height: 28px; border-radius: 6px;
+      font-size: 13px; color: var(--text-secondary);
+      cursor: pointer; font-family: inherit;
+    }
+    .address-bar {
+      flex: 1; background: rgba(255,255,255,0.7);
+      padding: 6px 14px; border-radius: 8px;
+      font-size: 12px; color: var(--text-secondary);
+    }
+    .browser-body { flex: 1; display: flex; position: relative; overflow: hidden; }
+
+    /* 主页面: 简化的 Stratechery 文章 */
+    .page-area {
+      flex: 1;
+      overflow-y: auto;
+      background: #fafafa;
+      padding: 30px 60px;
+    }
+    .article-inner {
+      max-width: 680px;
+      margin: 0 auto;
+      font-family: Georgia, serif;
+    }
+    .a-meta { font-size: 12px; color: var(--text-tertiary); margin-bottom: 8px; }
+    .a-title { font-size: 28px; line-height: 1.3; margin-bottom: 16px; font-weight: 700; letter-spacing: -0.01em; }
+    .a-body p { font-size: 15px; line-height: 1.85; color: #333; margin-bottom: 14px; }
+
+    /* SIDEBAR */
+    .sidebar {
+      width: 440px;
+      background: var(--bg-sidebar);
+      backdrop-filter: blur(40px) saturate(180%);
+      -webkit-backdrop-filter: blur(40px) saturate(180%);
+      border-left: 0.5px solid rgba(0,0,0,0.1);
+      display: flex; flex-direction: column;
+      flex-shrink: 0;
+    }
+    .sb-header {
+      padding: 12px 14px;
+      border-bottom: 0.5px solid rgba(0,0,0,0.06);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .sb-orb {
+      width: 18px; height: 18px; border-radius: 50%;
+      background: var(--copilot-grad);
+      box-shadow: 0 0 10px var(--copilot-glow);
+      animation: orbBreath 3.5s ease infinite;
+    }
+    @keyframes orbBreath {
+      0%, 100% { box-shadow: 0 0 8px var(--copilot-glow); }
+      50% { box-shadow: 0 0 14px var(--copilot-glow); }
+    }
+    .sb-orb.thinking {
+      animation: orbThink 0.8s ease infinite;
+    }
+    @keyframes orbThink {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.25); box-shadow: 0 0 22px var(--copilot-glow), 0 0 8px var(--copilot-pink); }
+    }
+    .sb-title { font-size: 13.5px; font-weight: 700; flex: 1; }
+    .sb-meta { font-size: 10.5px; color: var(--text-tertiary); }
+
+    /* Quick prompts */
+    .prompts {
+      padding: 12px 14px;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+      border-bottom: 0.5px solid rgba(0,0,0,0.06);
+    }
+    .prompt-btn {
+      border: 0.5px solid rgba(0,0,0,0.08);
+      background: white;
+      padding: 9px 10px;
+      border-radius: 10px;
+      font-size: 12px;
+      text-align: left;
+      cursor: pointer;
+      font-family: inherit;
+      color: var(--text-primary);
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      transition: all 0.15s;
+      position: relative;
+    }
+    .prompt-btn:hover {
+      border-color: var(--copilot-purple);
+      transform: translateY(-1px);
+      box-shadow: 0 4px 12px rgba(0,0,0,0.06);
+    }
+    .prompt-btn .ic { font-size: 14px; }
+    .prompt-btn .nm { font-size: 12px; font-weight: 600; }
+    .prompt-btn .hint { font-size: 10px; color: var(--text-tertiary); }
+    .prompt-btn:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+
+    /* Output zone — 容纳生成 UI + fog */
+    .output-zone {
+      flex: 1;
+      position: relative;
+      overflow: hidden;
+      padding: 14px;
+    }
+    .ui-canvas {
+      width: 100%;
+      height: 100%;
+      overflow-y: auto;
+      padding-right: 4px;
+    }
+    .ui-canvas .gen-ui {
+      display: none;
+      animation: uiBreath 0.6s ease;
+    }
+    .ui-canvas .gen-ui.show { display: block; }
+    @keyframes uiBreath {
+      from { transform: scale(0.97); }
+      to { transform: scale(1); }
+    }
+
+    /* 空状态 */
+    .empty-state {
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 14px;
+      color: var(--text-tertiary);
+      font-size: 12.5px;
+      text-align: center;
+      line-height: 1.6;
+    }
+    .empty-state .big-orb {
+      width: 56px; height: 56px;
+      border-radius: 50%;
+      background: var(--copilot-grad);
+      box-shadow: 0 6px 30px var(--copilot-glow);
+      opacity: 0.7;
+      animation: orbBreath 3.5s ease infinite;
+    }
+    .empty-state.hide { display: none; }
+
+    /* ===== FOG OVERLAY (核心) ===== */
+    .fog-overlay {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      z-index: 50;
+      opacity: 0;
+      transition: opacity 0.3s ease;
+    }
+    .fog-overlay.show {
+      opacity: 1;
+      pointer-events: auto;
+    }
+    .fog-overlay.clearing {
+      animation: fogClear 1.4s cubic-bezier(0.65, 0, 0.35, 1) forwards;
+    }
+    @keyframes fogClear {
+      0% {
+        mask-image: linear-gradient(135deg, black 0%, black 70%, black 100%);
+        -webkit-mask-image: linear-gradient(135deg, black 0%, black 70%, black 100%);
+        opacity: 1;
+      }
+      45% {
+        mask-image: linear-gradient(135deg, transparent 0%, black 30%, black 70%, black 100%);
+        -webkit-mask-image: linear-gradient(135deg, transparent 0%, black 30%, black 70%, black 100%);
+        opacity: 1;
+      }
+      85% {
+        mask-image: linear-gradient(135deg, transparent 0%, transparent 60%, black 90%, black 100%);
+        -webkit-mask-image: linear-gradient(135deg, transparent 0%, transparent 60%, black 90%, black 100%);
+        opacity: 0.6;
+      }
+      100% {
+        mask-image: linear-gradient(135deg, transparent 0%, transparent 100%, transparent 100%);
+        -webkit-mask-image: linear-gradient(135deg, transparent 0%, transparent 100%, transparent 100%);
+        opacity: 0;
+      }
+    }
+
+    /* Fog layer 1: blurry frosted glass */
+    .fog-layer-glass {
+      position: absolute;
+      inset: 0;
+      background:
+        radial-gradient(circle at 25% 30%, rgba(255, 255, 255, 0.75), transparent 55%),
+        radial-gradient(circle at 75% 60%, rgba(236, 72, 153, 0.18), transparent 60%),
+        radial-gradient(circle at 50% 85%, rgba(124, 58, 237, 0.22), transparent 55%),
+        rgba(255, 255, 255, 0.55);
+      backdrop-filter: blur(28px) saturate(160%);
+      -webkit-backdrop-filter: blur(28px) saturate(160%);
+    }
+
+    /* Fog layer 2: animated swirl */
+    .fog-layer-swirl {
+      position: absolute;
+      inset: -50%;
+      background:
+        radial-gradient(ellipse at 30% 30%, rgba(255,255,255,0.6), transparent 50%),
+        radial-gradient(ellipse at 70% 60%, rgba(255,255,255,0.5), transparent 50%);
+      filter: blur(20px);
+      animation: fogSwirl 8s ease-in-out infinite;
+      opacity: 0.7;
+    }
+    @keyframes fogSwirl {
+      0%, 100% { transform: rotate(0deg) translate(0, 0) scale(1); }
+      33% { transform: rotate(60deg) translate(5%, -3%) scale(1.1); }
+      66% { transform: rotate(-30deg) translate(-3%, 5%) scale(0.95); }
+    }
+
+    /* Fog layer 3: noise (SVG filter) */
+    .fog-layer-noise {
+      position: absolute;
+      inset: 0;
+      opacity: 0.15;
+      mix-blend-mode: overlay;
+    }
+    .fog-layer-noise svg { width: 100%; height: 100%; }
+
+    /* Fog thinking 标签 */
+    .fog-status {
+      position: absolute;
+      bottom: 30px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 18px;
+      background: rgba(255, 255, 255, 0.95);
+      backdrop-filter: blur(12px);
+      border-radius: 999px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.1);
+      font-size: 12px;
+      color: var(--copilot-purple);
+      font-weight: 600;
+      animation: floatBob 2s ease-in-out infinite;
+    }
+    @keyframes floatBob {
+      0%, 100% { transform: translateX(-50%) translateY(0); }
+      50% { transform: translateX(-50%) translateY(-4px); }
+    }
+    .fog-status .micro-orb {
+      width: 8px; height: 8px; border-radius: 50%;
+      background: var(--copilot-grad);
+      animation: orbThink 0.8s ease infinite;
+    }
+
+    /* 擦光 — 划过的瞬间一束光 */
+    .fog-wipe-light {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      opacity: 0;
+      background: linear-gradient(135deg,
+        transparent 30%,
+        rgba(255, 255, 255, 0.9) 45%,
+        rgba(236, 72, 153, 0.4) 50%,
+        rgba(124, 58, 237, 0.3) 55%,
+        transparent 70%);
+      background-size: 300% 300%;
+      background-position: 100% 100%;
+    }
+    .fog-overlay.clearing .fog-wipe-light {
+      animation: wipeLightSweep 1.4s cubic-bezier(0.65, 0, 0.35, 1) forwards;
+    }
+    @keyframes wipeLightSweep {
+      0% { background-position: 100% 100%; opacity: 0; }
+      30% { opacity: 0.9; }
+      70% { opacity: 0.5; }
+      100% { background-position: -50% -50%; opacity: 0; }
+    }
+
+    /* ====== Generated UIs ====== */
+
+    /* 共通的 UI container 标题 */
+    .gen-ui-head {
+      display: flex; align-items: center; gap: 8px;
+      margin-bottom: 12px;
+      font-size: 11.5px;
+      color: var(--text-tertiary);
+      font-weight: 600;
+    }
+    .gen-ui-head .live {
+      display: inline-block;
+      width: 6px; height: 6px;
+      border-radius: 50%;
+      background: #28c840;
+      animation: livePulse 2s ease infinite;
+    }
+    @keyframes livePulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.4; }
+    }
+    .gen-ui-head .title {
+      font-size: 14px;
+      color: var(--text-primary);
+      font-weight: 700;
+      flex: 1;
+    }
+
+    /* ----- UI 1: 投资决策 widget ----- */
+    #ui-decision .prob-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 6px;
+      margin-bottom: 14px;
+    }
+    .prob-card {
+      padding: 14px 10px;
+      border-radius: 12px;
+      text-align: center;
+      color: white;
+      transition: transform 0.2s;
+      cursor: pointer;
+    }
+    .prob-card:hover { transform: translateY(-2px); }
+    .prob-card.buy { background: linear-gradient(135deg, #16a34a, #15803d); box-shadow: 0 4px 14px rgba(22,163,74,0.3); }
+    .prob-card.hold { background: linear-gradient(135deg, #ca8a04, #a16207); box-shadow: 0 4px 14px rgba(202,138,4,0.2); }
+    .prob-card.sell { background: linear-gradient(135deg, #dc2626, #991b1b); box-shadow: 0 4px 14px rgba(220,38,38,0.2); }
+    .prob-card .lbl {
+      font-size: 10.5px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      opacity: 0.85;
+    }
+    .prob-card .pct {
+      font-size: 24px;
+      font-weight: 800;
+      line-height: 1;
+      margin-top: 4px;
+    }
+    .factor-section {
+      margin-top: 12px;
+      padding: 10px;
+      background: white;
+      border-radius: 10px;
+      box-shadow: var(--shadow-card);
+    }
+    .factor-title {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--text-secondary);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      margin-bottom: 8px;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .factor-list { display: flex; flex-direction: column; gap: 6px; }
+    .factor-item {
+      display: flex;
+      gap: 8px;
+      padding: 6px 8px;
+      border-radius: 6px;
+      font-size: 12px;
+      line-height: 1.5;
+      cursor: pointer;
+    }
+    .factor-item:hover { background: rgba(0,0,0,0.03); }
+    .factor-item .dot { width: 5px; height: 5px; border-radius: 50%; margin-top: 7px; flex-shrink: 0; }
+    .factor-item.pos .dot { background: #16a34a; }
+    .factor-item.neg .dot { background: #dc2626; }
+    .factor-item .src {
+      display: block;
+      font-size: 10px;
+      color: var(--text-tertiary);
+      margin-top: 2px;
+    }
+    .gen-actions {
+      display: flex; gap: 6px;
+      margin-top: 12px;
+    }
+    .gen-actions button {
+      flex: 1;
+      border: none;
+      background: rgba(0,0,0,0.04);
+      padding: 8px;
+      border-radius: 8px;
+      font-size: 11.5px;
+      cursor: pointer;
+      font-family: inherit;
+      color: var(--text-primary);
+    }
+    .gen-actions button.primary {
+      background: var(--copilot-grad);
+      color: white;
+      font-weight: 600;
+    }
+
+    /* ----- UI 2: 对比矩阵 (交互) ----- */
+    #ui-compare table {
+      width: 100%;
+      border-collapse: separate;
+      border-spacing: 4px;
+      font-size: 11.5px;
+    }
+    #ui-compare th, #ui-compare td {
+      padding: 8px 6px;
+      text-align: center;
+      border-radius: 6px;
+    }
+    #ui-compare th {
+      background: rgba(0,0,0,0.04);
+      color: var(--text-secondary);
+      font-size: 10.5px;
+      font-weight: 700;
+    }
+    #ui-compare th.metric { text-align: left; padding-left: 10px; background: transparent; }
+    #ui-compare td {
+      background: white;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+      font-weight: 600;
+      color: var(--text-primary);
+      transition: all 0.2s;
+      cursor: pointer;
+    }
+    #ui-compare td:hover {
+      transform: scale(1.05);
+      box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+    }
+    #ui-compare td.metric {
+      background: transparent;
+      text-align: left;
+      padding-left: 10px;
+      font-size: 11.5px;
+      color: var(--text-secondary);
+      box-shadow: none;
+      cursor: default;
+    }
+    #ui-compare td.best {
+      background: linear-gradient(135deg, rgba(22,163,74,0.15), rgba(22,163,74,0.05));
+      color: #16a34a;
+    }
+    .dots { display: inline-flex; gap: 2px; }
+    .dot-on { width: 5px; height: 5px; border-radius: 50%; background: var(--copilot-purple); }
+    .dot-off { width: 5px; height: 5px; border-radius: 50%; background: rgba(0,0,0,0.1); }
+    .compare-toggle {
+      display: flex;
+      justify-content: center;
+      gap: 4px;
+      margin-top: 14px;
+    }
+    .compare-toggle button {
+      padding: 5px 14px;
+      border-radius: 999px;
+      border: 0.5px solid rgba(0,0,0,0.1);
+      background: white;
+      font-size: 11px;
+      cursor: pointer;
+      font-family: inherit;
+      color: var(--text-secondary);
+    }
+    .compare-toggle button.active {
+      background: var(--copilot-grad);
+      color: white;
+      border-color: transparent;
+      font-weight: 600;
+    }
+    .compare-insight {
+      margin-top: 12px;
+      padding: 10px;
+      background: rgba(124,58,237,0.05);
+      border-radius: 8px;
+      font-size: 11.5px;
+      line-height: 1.6;
+      color: var(--text-primary);
+    }
+    .compare-insight strong { color: var(--copilot-purple); }
+
+    /* ----- UI 3: 时间轴 ----- */
+    .timeline-canvas {
+      position: relative;
+      padding: 20px 12px 30px;
+    }
+    .timeline-track {
+      position: relative;
+      height: 4px;
+      background: linear-gradient(90deg, #6366f1, #ec4899);
+      border-radius: 999px;
+      margin: 12px 0;
+    }
+    .tl-point {
+      position: absolute;
+      top: 50%;
+      transform: translate(-50%, -50%);
+      width: 14px; height: 14px;
+      border-radius: 50%;
+      background: white;
+      border: 3px solid var(--copilot-purple);
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+    .tl-point:hover, .tl-point.active {
+      transform: translate(-50%, -50%) scale(1.4);
+      background: var(--copilot-purple);
+      box-shadow: 0 0 12px var(--copilot-glow);
+    }
+    .tl-label {
+      position: absolute;
+      top: 20px;
+      left: 50%;
+      transform: translateX(-50%);
+      font-size: 9.5px;
+      color: var(--text-tertiary);
+      white-space: nowrap;
+      font-weight: 600;
+    }
+    .tl-detail {
+      background: white;
+      border-radius: 12px;
+      padding: 14px;
+      margin-top: 24px;
+      box-shadow: var(--shadow-card);
+    }
+    .tl-detail-year {
+      font-size: 11px;
+      color: var(--copilot-purple);
+      font-weight: 700;
+      letter-spacing: 0.04em;
+    }
+    .tl-detail-title {
+      font-size: 14px;
+      font-weight: 700;
+      margin: 4px 0 8px;
+    }
+    .tl-detail-body {
+      font-size: 12px;
+      line-height: 1.6;
+      color: var(--text-secondary);
+    }
+
+    /* ----- UI 4: 辩论 (双栏) ----- */
+    .debate-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+    .debate-side {
+      padding: 12px;
+      border-radius: 10px;
+      background: white;
+      box-shadow: var(--shadow-card);
+    }
+    .debate-side.pro { border-left: 3px solid #16a34a; }
+    .debate-side.con { border-left: 3px solid #dc2626; }
+    .debate-side .who {
+      font-size: 10px;
+      color: var(--text-tertiary);
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      margin-bottom: 6px;
+    }
+    .debate-side .stance {
+      font-size: 12.5px;
+      font-weight: 600;
+      line-height: 1.4;
+      margin-bottom: 8px;
+    }
+    .debate-point {
+      font-size: 11px;
+      line-height: 1.55;
+      color: var(--text-secondary);
+      padding: 6px;
+      margin-bottom: 4px;
+      background: rgba(0,0,0,0.02);
+      border-radius: 5px;
+    }
+    .debate-point::before {
+      content: "→ ";
+      color: var(--text-tertiary);
+    }
+    .debate-verdict {
+      margin-top: 12px;
+      padding: 10px 12px;
+      background: linear-gradient(135deg, rgba(124,58,237,0.08), rgba(236,72,153,0.04));
+      border-radius: 8px;
+      font-size: 11.5px;
+      line-height: 1.6;
+      color: var(--text-primary);
+    }
+    .debate-verdict strong { color: var(--copilot-purple); }
+
+    .input-zone {
+      border-top: 0.5px solid rgba(0,0,0,0.06);
+      padding: 10px 14px 12px;
+      background: rgba(255, 255, 255, 0.6);
+    }
+    .input-zone input {
+      width: 100%; border: none;
+      background: rgba(0,0,0,0.04);
+      padding: 10px 12px; border-radius: 10px;
+      font-size: 13px; outline: none;
+      font-family: inherit;
+    }
+    .input-meta {
+      display: flex; justify-content: space-between;
+      font-size: 10px; color: var(--text-tertiary);
+      margin-top: 6px;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="demo-state">
+    点击 sidebar 里任一 prompt → 看 <strong>迷雾在 sidebar 中部凝起</strong> → <strong>一束光擦过</strong> → <strong>浮现专门为这个问题做的 UI</strong>(4 种全不一样)<br>
+    每次"擦完"看到的不是卡片,是<strong>Copilot 根据问题现场生成的 mini app</strong>
+  </div>
+
+  <div class="browser-window">
+    <div class="window-chrome">
+      <div class="titlebar">
+        <div class="traffic-lights">
+          <span class="light red"></span><span class="light yellow"></span><span class="light green"></span>
+        </div>
+        <div class="tabs">
+          <div class="tab"><span class="favicon"></span>OpenAI vs Anthropic - Stratechery</div>
+        </div>
+      </div>
+      <div class="toolbar">
+        <button class="toolbar-btn">‹</button><button class="toolbar-btn">›</button><button class="toolbar-btn">↻</button>
+        <div class="address-bar">stratechery.com/2025/openai-anthropic-divergence/</div>
+        <button class="toolbar-btn">★</button>
+      </div>
+    </div>
+
+    <div class="browser-body">
+
+      <div class="page-area">
+        <div class="article-inner">
+          <div class="a-meta">Ben Thompson · May 26, 2025 · 14 min</div>
+          <h1 class="a-title">The OpenAI-Anthropic Divergence</h1>
+          <div class="a-body">
+            <p>The strategic gap between OpenAI and Anthropic has widened considerably this year. OpenAI has doubled down on consumer products with ChatGPT, while Anthropic remains laser-focused on the API and enterprise business.</p>
+            <p>What's particularly interesting is how aggregation theory applies here. OpenAI is pursuing a classic aggregator playbook: capture the user relationship, then squeeze suppliers.</p>
+            <p>The next 18 months will determine which thesis wins. My read is that OpenAI's consumer scale gives them a near-insurmountable distribution advantage, but Anthropic's discipline on enterprise quality could create a durable second position.</p>
+            <p>NVIDIA continues to be the picks-and-shovels play of the AI gold rush. Their datacenter revenue grew 154% year-over-year, while their margins remain at historic highs above 75%.</p>
+          </div>
+        </div>
+      </div>
+
+      <aside class="sidebar">
+        <div class="sb-header">
+          <div class="sb-orb" id="orb"></div>
+          <div style="flex:1">
+            <div class="sb-title">Copilot · Generative</div>
+            <div class="sb-meta" id="sb-meta">读 Ben Thompson · 试一个 prompt</div>
+          </div>
+        </div>
+
+        <div class="prompts">
+          <button class="prompt-btn" data-ui="decision">
+            <span class="ic">🎯</span>
+            <span class="nm">我该买 NVDA 吗</span>
+            <span class="hint">→ 投资决策 widget</span>
+          </button>
+          <button class="prompt-btn" data-ui="compare">
+            <span class="ic">📊</span>
+            <span class="nm">三家 AI 公司对比</span>
+            <span class="hint">→ 可交互矩阵</span>
+          </button>
+          <button class="prompt-btn" data-ui="timeline">
+            <span class="ic">🗺</span>
+            <span class="nm">AI 行业 5 年史</span>
+            <span class="hint">→ 可拖时间轴</span>
+          </button>
+          <button class="prompt-btn" data-ui="debate">
+            <span class="ic">⚔️</span>
+            <span class="nm">Ben 观点的反方</span>
+            <span class="hint">→ 双栏辩论</span>
+          </button>
+        </div>
+
+        <div class="output-zone">
+
+          <div class="ui-canvas" id="ui-canvas">
+
+            <div class="empty-state" id="empty">
+              <div class="big-orb"></div>
+              <div>每次 Copilot 给你的<br>都是一个<strong style="color:var(--copilot-purple)">为这个问题量身做的 UI</strong></div>
+            </div>
+
+            <!-- UI 1: 投资决策 -->
+            <div class="gen-ui" id="ui-decision">
+              <div class="gen-ui-head">
+                <span class="live"></span>
+                <span class="title">🎯 NVDA · 投资决策助手</span>
+                <span>v0.1</span>
+              </div>
+              <div class="prob-grid">
+                <div class="prob-card buy"><div class="lbl">BUY</div><div class="pct">65%</div></div>
+                <div class="prob-card hold"><div class="lbl">HOLD</div><div class="pct">25%</div></div>
+                <div class="prob-card sell"><div class="lbl">SELL</div><div class="pct">10%</div></div>
+              </div>
+
+              <div class="factor-section">
+                <div class="factor-title">✓ 支持因素</div>
+                <div class="factor-list">
+                  <div class="factor-item pos"><span class="dot"></span><div>Datacenter 收入 YoY +154%<span class="src">Ben 本文第 4 段</span></div></div>
+                  <div class="factor-item pos"><span class="dot"></span><div>毛利率 75%+ 历史高位<span class="src">Ben 本文第 4 段</span></div></div>
+                  <div class="factor-item pos"><span class="dot"></span><div>CUDA 生态护城河无人能破<span class="src">你 2 周前看的文章</span></div></div>
+                </div>
+              </div>
+
+              <div class="factor-section">
+                <div class="factor-title">⚠️ 风险因素</div>
+                <div class="factor-list">
+                  <div class="factor-item neg"><span class="dot"></span><div>估值已透支未来 3 年增长<span class="src">M.G. Siegler 上周质疑</span></div></div>
+                  <div class="factor-item neg"><span class="dot"></span><div>AMD MI300 + Google TPU 持续蚕食<span class="src">同主题搜索 12 篇</span></div></div>
+                </div>
+              </div>
+
+              <div class="gen-actions">
+                <button class="primary">📈 加入监控</button>
+                <button>📋 存到知识库</button>
+              </div>
+            </div>
+
+            <!-- UI 2: 对比矩阵 -->
+            <div class="gen-ui" id="ui-compare">
+              <div class="gen-ui-head">
+                <span class="live"></span>
+                <span class="title">📊 OpenAI · Anthropic · Google</span>
+                <span>实时</span>
+              </div>
+              <table>
+                <thead>
+                  <tr>
+                    <th class="metric"></th>
+                    <th>OpenAI</th>
+                    <th>Anthropic</th>
+                    <th>Google</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td class="metric">模型质量</td>
+                    <td><span class="dots"><span class="dot-on"></span><span class="dot-on"></span><span class="dot-on"></span><span class="dot-on"></span><span class="dot-off"></span></span></td>
+                    <td class="best"><span class="dots"><span class="dot-on"></span><span class="dot-on"></span><span class="dot-on"></span><span class="dot-on"></span><span class="dot-on"></span></span></td>
+                    <td><span class="dots"><span class="dot-on"></span><span class="dot-on"></span><span class="dot-on"></span><span class="dot-off"></span><span class="dot-off"></span></span></td>
+                  </tr>
+                  <tr>
+                    <td class="metric">消费者分发</td>
+                    <td class="best"><span class="dots"><span class="dot-on"></span><span class="dot-on"></span><span class="dot-on"></span><span class="dot-on"></span><span class="dot-on"></span></span></td>
+                    <td><span class="dots"><span class="dot-on"></span><span class="dot-off"></span><span class="dot-off"></span><span class="dot-off"></span><span class="dot-off"></span></span></td>
+                    <td><span class="dots"><span class="dot-on"></span><span class="dot-on"></span><span class="dot-on"></span><span class="dot-on"></span><span class="dot-off"></span></span></td>
+                  </tr>
+                  <tr>
+                    <td class="metric">B2B 优势</td>
+                    <td><span class="dots"><span class="dot-on"></span><span class="dot-off"></span><span class="dot-off"></span><span class="dot-off"></span><span class="dot-off"></span></span></td>
+                    <td class="best"><span class="dots"><span class="dot-on"></span><span class="dot-on"></span><span class="dot-on"></span><span class="dot-on"></span><span class="dot-on"></span></span></td>
+                    <td><span class="dots"><span class="dot-on"></span><span class="dot-on"></span><span class="dot-on"></span><span class="dot-on"></span><span class="dot-off"></span></span></td>
+                  </tr>
+                  <tr>
+                    <td class="metric">估值合理</td>
+                    <td><span class="dots"><span class="dot-on"></span><span class="dot-off"></span><span class="dot-off"></span><span class="dot-off"></span><span class="dot-off"></span></span></td>
+                    <td><span class="dots"><span class="dot-on"></span><span class="dot-on"></span><span class="dot-off"></span><span class="dot-off"></span><span class="dot-off"></span></span></td>
+                    <td class="best"><span class="dots"><span class="dot-on"></span><span class="dot-on"></span><span class="dot-on"></span><span class="dot-on"></span><span class="dot-off"></span></span></td>
+                  </tr>
+                </tbody>
+              </table>
+              <div class="compare-toggle">
+                <button class="active">⊞ 表格</button>
+                <button>◯ 雷达图</button>
+                <button>▤ 条形图</button>
+              </div>
+              <div class="compare-insight">
+                💡 <strong>谁赢</strong>:综合看 <strong>Anthropic 模型质量第一 + B2B 优势</strong>,但消费者分发是 OpenAI 的护城河。Google 在估值合理性上反而最稳。
+              </div>
+            </div>
+
+            <!-- UI 3: 时间轴 -->
+            <div class="gen-ui" id="ui-timeline">
+              <div class="gen-ui-head">
+                <span class="live"></span>
+                <span class="title">🗺 AI 行业 2020 - 2025</span>
+                <span>5 年</span>
+              </div>
+              <div class="timeline-canvas">
+                <div class="timeline-track">
+                  <div class="tl-point" style="left: 0%"><span class="tl-label">2020</span></div>
+                  <div class="tl-point" style="left: 25%"><span class="tl-label">2021</span></div>
+                  <div class="tl-point" style="left: 50%"><span class="tl-label">2022</span></div>
+                  <div class="tl-point active" style="left: 70%"><span class="tl-label">2023</span></div>
+                  <div class="tl-point" style="left: 90%"><span class="tl-label">2024</span></div>
+                  <div class="tl-point" style="left: 100%"><span class="tl-label">现在</span></div>
+                </div>
+
+                <div class="tl-detail">
+                  <div class="tl-detail-year">2023 · 拐点之年</div>
+                  <div class="tl-detail-title">ChatGPT 一年内突破 1 亿用户</div>
+                  <div class="tl-detail-body">
+                    最快达到 1 亿用户的消费产品(TikTok 用了 9 个月,Instagram 用了 2.5 年)。Google 紧急召回 Larry Page 应对,Anthropic 完成 Series C。<br><br>
+                    <strong style="color: var(--copilot-purple)">→ Ben 当时的观点</strong>:OpenAI 的分发优势已经形成,后来者很难追上。
+                  </div>
+                </div>
+                <div style="text-align: center; font-size: 11px; color: var(--text-tertiary); margin-top: 8px;">
+                  ← 点击其他年份查看 →
+                </div>
+              </div>
+            </div>
+
+            <!-- UI 4: 辩论 -->
+            <div class="gen-ui" id="ui-debate">
+              <div class="gen-ui-head">
+                <span class="live"></span>
+                <span class="title">⚔️ Ben 观点 vs 反方</span>
+                <span>结构化辩论</span>
+              </div>
+
+              <div style="padding: 10px 12px; background: white; border-radius: 10px; margin-bottom: 8px; font-size: 12.5px; line-height: 1.6; box-shadow: var(--shadow-card);">
+                <strong>Ben 观点</strong>:"OpenAI 消费者分发优势近乎不可超越"
+              </div>
+
+              <div class="debate-grid">
+                <div class="debate-side pro">
+                  <div class="who">支持 BEN</div>
+                  <div class="stance">已成定局,差距只会扩大</div>
+                  <div class="debate-point">先发 + 网络效应锁定用户习惯</div>
+                  <div class="debate-point">数据飞轮已转,后来者无样本</div>
+                  <div class="debate-point">5 亿 MAU 摊薄 R&D 成本</div>
+                </div>
+                <div class="debate-side con">
+                  <div class="who">反对 BEN</div>
+                  <div class="stance">消费者忠诚度被高估</div>
+                  <div class="debate-point">DeepSeek/Kimi 证明用户会切走</div>
+                  <div class="debate-point">真正的钱在 B2B,消费者不付费</div>
+                  <div class="debate-point">监管会强制开放数据</div>
+                </div>
+              </div>
+
+              <div class="debate-verdict">
+                <strong>Copilot 判断</strong>:反方第 1 点(中国玩家)Ben 在本文回避了。如果你是<strong>中国创业者</strong>,反方更适用——本地市场的"OpenAI 护城河"基本不存在。
+              </div>
+            </div>
+
+          </div>
+
+          <!-- FOG OVERLAY -->
+          <div class="fog-overlay" id="fog">
+            <div class="fog-layer-glass"></div>
+            <div class="fog-layer-swirl"></div>
+            <div class="fog-layer-noise">
+              <svg xmlns="http://www.w3.org/2000/svg">
+                <filter id="noiseFilter">
+                  <feTurbulence type="fractalNoise" baseFrequency="0.85" numOctaves="3" stitchTiles="stitch"/>
+                  <feColorMatrix values="0 0 0 0 0   0 0 0 0 0   0 0 0 0 0   0 0 0 0.7 0"/>
+                </filter>
+                <rect width="100%" height="100%" filter="url(#noiseFilter)"/>
+              </svg>
+            </div>
+            <div class="fog-wipe-light"></div>
+            <div class="fog-status" id="fog-status">
+              <span class="micro-orb"></span>
+              <span id="fog-status-text">Copilot 正在为你生成 UI...</span>
+            </div>
+          </div>
+
+        </div>
+
+        <div class="input-zone">
+          <input placeholder="或自己问点别的..." />
+          <div class="input-meta">
+            <span>Siku · doubao-pro</span>
+            <span>每次生成 ~¥0.012</span>
+          </div>
+        </div>
+      </aside>
+
+    </div>
+  </div>
+
+  <script>
+    const $ = id => document.getElementById(id);
+    const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+    const fog = $('fog');
+    const fogStatus = $('fog-status-text');
+    const orb = $('orb');
+    const sbMeta = $('sb-meta');
+    const empty = $('empty');
+    const prompts = document.querySelectorAll('.prompt-btn');
+
+    const meta = {
+      decision: { name: '投资决策 widget', label: 'NVDA · 投资判断', text: '生成决策树 · 拉历史数据' },
+      compare:  { name: '可交互矩阵',     label: '三家 AI 公司',   text: '生成对比表 · 4 维度' },
+      timeline: { name: '可拖时间轴',     label: 'AI 行业 5 年',   text: '生成时间轴 · 6 个节点' },
+      debate:   { name: '双栏辩论',       label: 'Ben 观点反方',   text: '生成辩论 · 召唤反方' },
+    };
+
+    function hideAllUI() {
+      document.querySelectorAll('.gen-ui').forEach(u => u.classList.remove('show'));
+      empty.classList.remove('hide');
+    }
+    function showUI(key) {
+      empty.classList.add('hide');
+      $(`ui-${key}`).classList.add('show');
+    }
+
+    async function generate(key) {
+      const m = meta[key];
+      prompts.forEach(b => b.disabled = true);
+
+      // 1. 起雾
+      sbMeta.textContent = '正在召唤迷雾...';
+      orb.classList.add('thinking');
+      hideAllUI();
+      empty.classList.add('hide');
+
+      fogStatus.textContent = `Copilot 正在为你生成 ${m.name}...`;
+      fog.classList.remove('clearing');
+      fog.classList.add('show');
+
+      await sleep(120);
+
+      // 2. 思考期
+      sbMeta.textContent = m.text;
+      await sleep(1800);
+
+      // 3. 准备好 UI(在 fog 下面渲染)
+      showUI(key);
+      fogStatus.textContent = '✨ 擦干净玻璃...';
+
+      await sleep(300);
+
+      // 4. 擦
+      fog.classList.add('clearing');
+
+      // 等动画结束
+      await sleep(1400);
+
+      // 5. 完成
+      fog.classList.remove('show', 'clearing');
+      orb.classList.remove('thinking');
+      sbMeta.textContent = `${m.label} · UI 已生成`;
+
+      prompts.forEach(b => b.disabled = false);
+    }
+
+    prompts.forEach(b => {
+      b.addEventListener('click', () => generate(b.dataset.ui));
+    });
+
+    // Timeline interaction
+    document.querySelectorAll('.tl-point').forEach(p => {
+      p.addEventListener('click', () => {
+        document.querySelectorAll('.tl-point').forEach(x => x.classList.remove('active'));
+        p.classList.add('active');
+      });
+    });
+
+    // Compare toggle
+    document.querySelectorAll('.compare-toggle button').forEach(b => {
+      b.addEventListener('click', () => {
+        document.querySelectorAll('.compare-toggle button').forEach(x => x.classList.remove('active'));
+        b.classList.add('active');
+      });
+    });
+  </script>
+</body>
+</html>

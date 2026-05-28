@@ -19,6 +19,21 @@
   <key>com.apple.security.network.client</key>
   <true/>
 
+  <!-- (NOT included: keychain-access-groups with our webauthn group.
+       Tried it — AMFI rejects on launch with -413 "No matching profile
+       found" because keychain-access-groups is a restricted entitlement
+       that requires an embedded provisioning profile to satisfy AMFI,
+       same gate as WeatherKit hit. Without it Chromium's
+       TouchIdAuthenticator::IsAvailable() returns false and WebAuthn
+       falls back to USB / cross-device QR only — no Touch ID option in
+       the picker. To enable Touch ID passkeys: log into
+       developer.apple.com → Certificates → create a Mac App Development
+       profile for dev.steve.nativebrowser with Keychain Sharing
+       capability including group UK68KKX58X.dev.steve.nativebrowser.webauthn,
+       drop the .provisionprofile at Contents/embedded.provisionprofile
+       in build.sh, then re-add the keychain-access-groups key here.) -->
+
+
   <!-- (WeatherKit entitlement removed: `com.apple.developer.weatherkit`
        is a restricted entitlement that requires an embedded
        provisioning-profile to satisfy AMFI on exec. Without the profile

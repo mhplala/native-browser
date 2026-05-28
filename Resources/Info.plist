@@ -6,6 +6,10 @@
   <string>en</string>
   <key>CFBundleExecutable</key>
   <string>NativeBrowser</string>
+  <!-- LaunchServices looks for this file in Contents/Resources/. Extension
+       is implicit (it'll match AppIcon.icns). -->
+  <key>CFBundleIconFile</key>
+  <string>AppIcon</string>
   <key>CFBundleIdentifier</key>
   <string>dev.steve.nativebrowser</string>
   <key>CFBundleInfoDictionaryVersion</key>
