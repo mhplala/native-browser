@@ -33,6 +33,25 @@ bool RouteFor(NSString *path, Route &out) {
     return false;
 }
 
+/// Path of the JSON snapshot HistoryStore keeps refreshed. Must match
+/// HistoryStore.snapshotPath() in Swift — sits in Application Support next
+/// to history.sqlite.
+NSData *LoadRecentHistoryJSON() {
+    NSURL *appSupport = [[NSFileManager defaultManager]
+        URLForDirectory:NSApplicationSupportDirectory
+               inDomain:NSUserDomainMask
+      appropriateForURL:nil
+                 create:NO
+                  error:nil];
+    if (!appSupport) return nil;
+    NSURL *file = [[appSupport URLByAppendingPathComponent:@"NativeBrowser" isDirectory:YES]
+                                  URLByAppendingPathComponent:@"newtab-recent.json"];
+    NSData *data = [NSData dataWithContentsOfURL:file];
+    // If the file doesn't exist yet (no visits recorded), serve an empty list
+    // so the page can still render its empty-state.
+    return data ?: [@"[]" dataUsingEncoding:NSUTF8StringEncoding];
+}
+
 class StaticResourceHandler final : public CefResourceHandler {
 public:
     StaticResourceHandler(NSData *data, NSString *mime)
@@ -100,8 +119,18 @@ CefRefPtr<CefResourceHandler> AppSchemeHandlerFactory::Create(
     NSString *host = url.host ?: @"";
     NSString *path = url.path ?: @"";
 
+    if (![host isEqualToString:@"newtab"]) {
+        return new StaticResourceHandler(nil, @"text/plain");
+    }
+
+    // Dynamic endpoint: most-recently-visited rows, read from the snapshot
+    // file HistoryStore keeps refreshed on every visit.
+    if ([path isEqualToString:@"/history.json"]) {
+        return new StaticResourceHandler(LoadRecentHistoryJSON(), @"application/json");
+    }
+
     Route route{};
-    if (![host isEqualToString:@"newtab"] || !RouteFor(path, route)) {
+    if (!RouteFor(path, route)) {
         return new StaticResourceHandler(nil, @"text/plain");
     }
 

@@ -1,34 +1,255 @@
 <!DOCTYPE html>
-<html>
+<html lang="zh-CN">
 <head>
   <meta charset="utf-8">
   <title>New Tab</title>
   <link rel="stylesheet" href="app://newtab/style.css">
 </head>
 <body>
-  <main>
-    <h1 id="greet"></h1>
-    <form id="searchForm" autocomplete="off">
-      <input id="searchInput" type="text" placeholder="Search the web or type a URL" autofocus spellcheck="false">
-    </form>
-  </main>
-  <script>
-    const h = new Date().getHours();
-    document.getElementById('greet').textContent =
-      h < 5  ? 'Good night'  :
-      h < 12 ? 'Good morning' :
-      h < 18 ? 'Good afternoon' :
-               'Good evening';
+  <div class="bg-noise" aria-hidden="true"></div>
 
-    document.getElementById('searchForm').addEventListener('submit', (e) => {
+  <main class="page">
+    <header class="hero">
+      <div class="meta">
+        <span class="live" aria-hidden="true"></span>
+        <time id="clock"></time>
+        <span class="dot" aria-hidden="true"></span>
+        <span id="date"></span>
+      </div>
+      <h1 id="greet"></h1>
+    </header>
+
+    <section class="search-section">
+      <form id="searchForm" class="search glass" autocomplete="off">
+        <button type="button" id="engineToggle" class="engine" title="切换搜索引擎">
+          <span class="engine-mark" id="engineMark">G</span>
+          <span class="engine-label" id="engineLabel">Google</span>
+        </button>
+        <input
+          id="searchInput"
+          class="search-input"
+          type="text"
+          placeholder="搜索或输入网址"
+          spellcheck="false"
+          autofocus
+        >
+        <button type="submit" class="search-submit" aria-label="搜索">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+               stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="5" y1="12" x2="19" y2="12"></line>
+            <polyline points="13 6 19 12 13 18"></polyline>
+          </svg>
+        </button>
+      </form>
+
+      <div class="engines"></div>
+    </section>
+
+    <section class="history-section">
+      <div class="section-hd">
+        <h2>最近访问</h2>
+        <span id="historyMeta" class="meta-text"></span>
+      </div>
+      <div id="historyList" class="history glass">
+        <div class="history-empty" id="historyEmpty">还没有浏览记录</div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    // Search engines — clicking submits to the engine's real search URL.
+    // No backend, no fake data. Engine choice persists in localStorage.
+    const ENGINES = [
+      { id: "google", label: "Google",     url: "https://www.google.com/search?q=",   mark: "G" },
+      { id: "bing",   label: "Bing",       url: "https://www.bing.com/search?q=",     mark: "b" },
+      { id: "baidu",  label: "百度",        url: "https://www.baidu.com/s?wd=",        mark: "百" },
+      { id: "ddg",    label: "DuckDuckGo", url: "https://duckduckgo.com/?q=",         mark: "D" },
+    ];
+
+    let currentEngine = localStorage.getItem("nb.engine") || "google";
+
+    function setEngine(id) {
+      currentEngine = id;
+      try { localStorage.setItem("nb.engine", id); } catch {}
+      const eng = ENGINES.find(e => e.id === id) || ENGINES[0];
+      document.getElementById("engineMark").textContent = eng.mark;
+      document.getElementById("engineLabel").textContent = eng.label;
+      document.querySelectorAll(".engine-chip").forEach(c => {
+        c.classList.toggle("active", c.dataset.id === id);
+      });
+    }
+
+    function urlLooksLikeAddress(q) {
+      if (/^https?:\/\//i.test(q)) return true;
+      if (/^[a-z0-9-]+(\.[a-z0-9-]+)+(\/.*)?$/i.test(q)) return true;
+      if (/^localhost(:\d+)?(\/.*)?$/i.test(q)) return true;
+      if (/^\d+\.\d+\.\d+\.\d+(:\d+)?(\/.*)?$/.test(q)) return true;
+      return false;
+    }
+
+    function submitSearch(q) {
+      const trimmed = q.trim();
+      if (!trimmed) return;
+      const eng = ENGINES.find(e => e.id === currentEngine) || ENGINES[0];
+      if (urlLooksLikeAddress(trimmed)) {
+        const target = /^https?:\/\//i.test(trimmed) ? trimmed : "https://" + trimmed;
+        window.location.href = target;
+      } else {
+        window.location.href = eng.url + encodeURIComponent(trimmed);
+      }
+    }
+
+    // Time + greeting
+    function pad2(n) { return String(n).padStart(2, "0"); }
+    const WEEKDAYS = ["星期日","星期一","星期二","星期三","星期四","星期五","星期六"];
+
+    function refreshClock() {
+      const d = new Date();
+      document.getElementById("clock").textContent =
+        `${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+      document.getElementById("date").textContent =
+        `${d.getMonth()+1} 月 ${d.getDate()} 日 · ${WEEKDAYS[d.getDay()]}`;
+      const h = d.getHours();
+      const part =
+        h < 5  ? "深夜好" :
+        h < 11 ? "早上好" :
+        h < 13 ? "中午好" :
+        h < 18 ? "下午好" :
+        h < 22 ? "晚上好" : "夜深了";
+      document.getElementById("greet").textContent = part;
+    }
+
+    // Recent visits — fetched from app://newtab/history.json, served from
+    // the JSON snapshot HistoryStore writes after every recordVisit.
+    function favicon(url) {
+      try {
+        const host = new URL(url).hostname;
+        return `https://www.google.com/s2/favicons?domain=${encodeURIComponent(host)}&sz=32`;
+      } catch { return null; }
+    }
+    function letterFor(item) {
+      const src = item.title || item.url || "?";
+      const stripped = src.replace(/^https?:\/\/(www\.)?/i, "");
+      const first = stripped.trim().charAt(0).toUpperCase();
+      return /[A-Z0-9一-鿿]/.test(first) ? first : "·";
+    }
+    function shortHost(url) {
+      try { return new URL(url).hostname.replace(/^www\./, ""); }
+      catch { return url; }
+    }
+    function timeAgo(ms) {
+      const diff = Math.max(0, Date.now() - ms);
+      const m = Math.floor(diff / 60000);
+      if (m < 1) return "刚刚";
+      if (m < 60) return m + " 分钟前";
+      const h = Math.floor(m / 60);
+      if (h < 24) return h + " 小时前";
+      const d = Math.floor(h / 24);
+      return d + " 天前";
+    }
+    async function loadHistory() {
+      try {
+        const res = await fetch("app://newtab/history.json", { cache: "no-store" });
+        if (!res.ok) throw new Error("status " + res.status);
+        const rows = await res.json();
+        renderHistory(rows);
+      } catch {
+        renderHistory([]);
+      }
+    }
+    function renderHistory(rows) {
+      const list = document.getElementById("historyList");
+      const empty = document.getElementById("historyEmpty");
+      const meta = document.getElementById("historyMeta");
+      list.querySelectorAll(".history-row").forEach(n => n.remove());
+      if (!rows.length) {
+        empty.style.display = "";
+        meta.textContent = "";
+        return;
+      }
+      empty.style.display = "none";
+      meta.textContent = rows.length + " 条";
+      for (const item of rows) {
+        const a = document.createElement("a");
+        a.className = "history-row";
+        a.href = item.url;
+
+        const ico = document.createElement("div");
+        ico.className = "history-fav";
+        const img = document.createElement("img");
+        img.alt = "";
+        img.loading = "lazy";
+        img.referrerPolicy = "no-referrer";
+        const f = favicon(item.url);
+        if (f) {
+          img.src = f;
+          img.onerror = () => {
+            ico.classList.add("letter");
+            ico.textContent = letterFor(item);
+          };
+          ico.appendChild(img);
+        } else {
+          ico.classList.add("letter");
+          ico.textContent = letterFor(item);
+        }
+
+        const txt = document.createElement("div");
+        txt.className = "history-text";
+        const t = document.createElement("div");
+        t.className = "history-title";
+        t.textContent = item.title || shortHost(item.url);
+        const u = document.createElement("div");
+        u.className = "history-url";
+        u.textContent = shortHost(item.url);
+        txt.appendChild(t);
+        txt.appendChild(u);
+
+        const when = document.createElement("div");
+        when.className = "history-time";
+        when.textContent = timeAgo(item.lastVisited);
+
+        a.appendChild(ico);
+        a.appendChild(txt);
+        a.appendChild(when);
+        list.appendChild(a);
+      }
+    }
+
+    // Wire up
+    function renderEngines() {
+      const row = document.querySelector(".engines");
+      row.innerHTML = "";
+      for (const e of ENGINES) {
+        const chip = document.createElement("button");
+        chip.type = "button";
+        chip.className = "engine-chip" + (e.id === currentEngine ? " active" : "");
+        chip.dataset.id = e.id;
+        const m = document.createElement("span");
+        m.className = "engine-chip-mark";
+        m.textContent = e.mark;
+        const l = document.createElement("span");
+        l.textContent = e.label;
+        chip.appendChild(m);
+        chip.appendChild(l);
+        chip.addEventListener("click", () => setEngine(e.id));
+        row.appendChild(chip);
+      }
+    }
+
+    document.getElementById("searchForm").addEventListener("submit", (e) => {
       e.preventDefault();
-      const q = document.getElementById('searchInput').value.trim();
-      if (!q) return;
-      const looksURL = /^(https?:\/\/|[a-z0-9-]+\.[a-z]{2,}(\/|$|:))/i.test(q);
-      window.location.href = looksURL
-        ? (q.startsWith('http') ? q : 'https://' + q)
-        : 'https://duckduckgo.com/?q=' + encodeURIComponent(q);
+      submitSearch(document.getElementById("searchInput").value);
     });
+    document.getElementById("engineToggle").addEventListener("click", () => {
+      const idx = ENGINES.findIndex(e => e.id === currentEngine);
+      setEngine(ENGINES[(idx + 1) % ENGINES.length].id);
+    });
+
+    setEngine(currentEngine);
+    renderEngines();
+    refreshClock();
+    setInterval(refreshClock, 30 * 1000);
+    loadHistory();
   </script>
 </body>
 </html>

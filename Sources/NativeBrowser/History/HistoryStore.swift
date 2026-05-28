@@ -99,6 +99,63 @@ final class HistoryStore {
         sqlite3_bind_text(stmt, 2, title, -1, transient)
         sqlite3_bind_int64(stmt, 3, Int64(date.timeIntervalSince1970))
         sqlite3_step(stmt)
+
+        // Refresh the JSON snapshot consumed by app://newtab/history.json.
+        writeRecentSnapshot()
+    }
+
+    /// Re-serialize the most recent visits to a JSON file the AppSchemeHandler
+    /// can read off the IO thread without touching the SQLite handle. Failures
+    /// here are non-fatal — the start page just shows an empty list.
+    private func writeRecentSnapshot() {
+        let rows = recentVisits(limit: 12)
+        // Compact JSON: [{ "url": ..., "title": ..., "lastVisited": <ms> }, …]
+        struct Entry: Encodable { let url, title: String; let lastVisited: Int64 }
+        let payload = rows.map {
+            Entry(url: $0.url,
+                  title: $0.title,
+                  lastVisited: Int64($0.lastVisited.timeIntervalSince1970 * 1000))
+        }
+        guard let data = try? JSONEncoder().encode(payload),
+              let path = HistoryStore.snapshotPath() else { return }
+        try? data.write(to: path, options: .atomic)
+    }
+
+    /// Recent visits ordered by `last_visited DESC`. Plain recency — distinct
+    /// from `query()` which mixes in visit count for relevance ranking.
+    func recentVisits(limit: Int) -> [Row] {
+        guard let db else { return [] }
+        let sql = """
+        SELECT url, title, visit_count, last_visited
+        FROM visits
+        ORDER BY last_visited DESC
+        LIMIT ?;
+        """
+        var stmt: OpaquePointer?
+        guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else { return [] }
+        defer { sqlite3_finalize(stmt) }
+        sqlite3_bind_int(stmt, 1, Int32(limit))
+        var rows: [Row] = []
+        while sqlite3_step(stmt) == SQLITE_ROW {
+            let url = String(cString: sqlite3_column_text(stmt, 0))
+            let title = String(cString: sqlite3_column_text(stmt, 1))
+            let count = Int(sqlite3_column_int64(stmt, 2))
+            let when = Date(timeIntervalSince1970: TimeInterval(sqlite3_column_int64(stmt, 3)))
+            rows.append(Row(url: url, title: title, visitCount: count, lastVisited: when))
+        }
+        return rows
+    }
+
+    /// Path of the JSON snapshot file. Sits next to history.sqlite so both
+    /// Swift (writer) and AppSchemeHandler (reader) compute it the same way.
+    nonisolated static func snapshotPath() -> URL? {
+        guard let appSupport = try? FileManager.default.url(
+            for: .applicationSupportDirectory, in: .userDomainMask,
+            appropriateFor: nil, create: true
+        ) else { return nil }
+        return appSupport
+            .appendingPathComponent("NativeBrowser", isDirectory: true)
+            .appendingPathComponent("newtab-recent.json")
     }
 
     /// Return up to `limit` rows whose url or title contains `matching`.
