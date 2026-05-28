@@ -139,8 +139,14 @@ button { font: inherit; color: inherit; }
    * corners (any squarish radius would force fiddly inner=outer-padding math
    * and still look off at the corners). */
   border-radius: 9999px;
-  padding: 4px 4px 4px 8px;
+  padding: 5px 5px 5px 6px;
+  /* Override .glass tint with one that's a bit more present on a pure-white
+   * page — otherwise the search bar nearly disappears against the body. */
+  background: rgba(255,255,255,0.4);
   transition: border-color .15s ease, box-shadow .2s ease, background-color .15s ease;
+}
+@media (prefers-color-scheme: dark) {
+  .search { background: rgba(255,255,255,0.04); }
 }
 .search:focus-within {
   background: var(--glass-hi);
@@ -161,20 +167,28 @@ button { font: inherit; color: inherit; }
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  padding: 8px 14px 8px 6px;
-  border: 0;
-  background: transparent;
-  /* Pill — concentric with the search container's left curve. */
+  padding: 6px 12px 6px 5px;
+  /* Discrete glass chip nested inside the (also-glass) search container.
+   * Light border + slightly tinted fill so it reads as its own element
+   * instead of disappearing into the outer glass on a white background. */
+  background: rgba(255,255,255,0.5);
+  border: 1px solid var(--border);
   border-radius: 9999px;
-  color: var(--fg2);
+  color: var(--fg1);
   font-size: 12.5px;
   font-weight: 600;
   cursor: pointer;
-  border-right: 1px solid var(--border);
-  margin-right: 4px;
-  transition: background-color .12s ease;
+  margin: 0 4px 0 0;
+  transition: background-color .12s ease, border-color .12s ease;
 }
-.engine:hover { background: var(--border-soft); }
+.engine:hover {
+  background: rgba(255,255,255,0.8);
+  border-color: var(--fg2);
+}
+@media (prefers-color-scheme: dark) {
+  .engine { background: rgba(255,255,255,0.06); }
+  .engine:hover { background: rgba(255,255,255,0.12); }
+}
 .engine-mark {
   width: 20px; height: 20px;
   display: grid; place-items: center;
