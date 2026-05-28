@@ -27,6 +27,18 @@ enum MainMenuBuilder {
                         action: #selector(NSApplication.unhideAllApplications(_:)),
                         keyEquivalent: "")
         appMenu.addItem(NSMenuItem.separator())
+        // "Set as Default Browser…" — first-responder dispatch into
+        // BrowserWindowController.setAsDefaultBrowser. target=nil lets
+        // AppKit walk the responder chain; NSWindowController sits in it
+        // whenever a browser window is key, and exposes the @objc method.
+        // Selector typed via Selector("…") so this file doesn't have to
+        // import BrowserWindowController (keeps MainMenuBuilder dependency-
+        // free + ordering-safe in the build script).
+        let setDefault = appMenu.addItem(withTitle: "设为默认浏览器…",
+                                         action: Selector(("setAsDefaultBrowser")),
+                                         keyEquivalent: "")
+        setDefault.target = nil  // dispatch through responder chain
+        appMenu.addItem(NSMenuItem.separator())
         appMenu.addItem(withTitle: "Quit \(appName)",
                         action: #selector(NSApplication.terminate(_:)),
                         keyEquivalent: "q")

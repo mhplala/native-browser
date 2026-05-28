@@ -1,0 +1,1035 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <title>Copilot Canvas — 研究画布</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg-desktop: linear-gradient(135deg, #d4dff0 0%, #ead5dd 50%, #d0e1d6 100%);
+      --bg-window-solid: #ffffff;
+      --bg-toolbar: rgba(245, 246, 248, 0.85);
+      --bg-sidebar: rgba(250, 250, 253, 0.88);
+      --bg-card: rgba(255, 255, 255, 0.95);
+      --text-primary: #1d1d1f;
+      --text-secondary: #6e6e73;
+      --text-tertiary: #a1a1a6;
+      --accent: #007aff;
+      --copilot-grad: linear-gradient(135deg, #7c3aed, #ec4899);
+      --copilot-purple: #7c3aed;
+      --copilot-pink: #ec4899;
+      --copilot-glow: rgba(124, 58, 237, 0.35);
+      --citation-bg: linear-gradient(135deg, #fef3c7, #fde68a);
+      --citation-text: #78350f;
+      --shadow-window: 0 30px 80px rgba(0,0,0,0.25), 0 0 0 0.5px rgba(0,0,0,0.1);
+      --shadow-card: 0 2px 8px rgba(0,0,0,0.04), 0 0 0 0.5px rgba(0,0,0,0.06);
+      --shadow-card-hover: 0 8px 24px rgba(0,0,0,0.08), 0 0 0 0.5px rgba(0,0,0,0.08);
+      --sidebar-w: 440px;
+    }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", sans-serif;
+      background: var(--bg-desktop);
+      min-height: 100vh;
+      padding: 26px;
+      color: var(--text-primary);
+      -webkit-font-smoothing: antialiased;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .browser-window {
+      width: 1320px;
+      max-width: 100%;
+      height: 820px;
+      background: var(--bg-window-solid);
+      border-radius: 12px;
+      overflow: hidden;
+      box-shadow: var(--shadow-window);
+      display: flex;
+      flex-direction: column;
+      position: relative;
+    }
+    .window-chrome {
+      background: var(--bg-toolbar);
+      backdrop-filter: blur(20px);
+      border-bottom: 0.5px solid rgba(0,0,0,0.1);
+    }
+    .titlebar { display: flex; align-items: center; padding: 10px 14px 4px; gap: 14px; }
+    .traffic-lights { display: flex; gap: 8px; }
+    .light { width: 12px; height: 12px; border-radius: 50%; }
+    .light.red { background: #ff5f57; }
+    .light.yellow { background: #febc2e; }
+    .light.green { background: #28c840; }
+    .tabs { display: flex; flex: 1; gap: 2px; }
+    .tab {
+      padding: 6px 12px;
+      border-radius: 8px;
+      font-size: 12px;
+      max-width: 200px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      background: rgba(230, 232, 236, 0.4);
+      color: var(--text-secondary);
+    }
+    .tab.active {
+      background: white;
+      color: var(--text-primary);
+      box-shadow: 0 1px 3px rgba(0,0,0,0.08);
+    }
+    .tab .favicon {
+      width: 12px; height: 12px; border-radius: 3px; background: #007aff;
+    }
+    .toolbar { display: flex; align-items: center; gap: 6px; padding: 6px 14px 10px; }
+    .toolbar-btn {
+      border: none;
+      background: transparent;
+      width: 28px;
+      height: 28px;
+      border-radius: 6px;
+      font-size: 13px;
+      color: var(--text-secondary);
+      cursor: pointer;
+      font-family: inherit;
+    }
+    .address-bar {
+      flex: 1;
+      background: rgba(255, 255, 255, 0.7);
+      padding: 6px 14px;
+      border-radius: 8px;
+      font-size: 12px;
+      color: var(--text-secondary);
+      border: 0.5px solid rgba(0,0,0,0.08);
+    }
+
+    .browser-body {
+      flex: 1;
+      display: flex;
+      position: relative;
+      overflow: hidden;
+    }
+
+    /* PAGE AREA */
+    .page-area {
+      flex: 1;
+      overflow-y: auto;
+      padding: 32px 56px;
+      position: relative;
+    }
+    .article {
+      max-width: 720px;
+      margin: 0 auto;
+      position: relative;
+    }
+    .article h1 {
+      font-size: 24px;
+      line-height: 1.35;
+      margin-bottom: 8px;
+    }
+    .article .meta {
+      font-size: 12.5px;
+      color: var(--text-tertiary);
+      margin-bottom: 22px;
+    }
+    .article h2 {
+      font-size: 17px;
+      margin-top: 26px;
+      margin-bottom: 10px;
+    }
+    .article p {
+      font-size: 13.5px;
+      line-height: 1.78;
+      color: #3a3a3c;
+      margin-bottom: 12px;
+      transition: background 0.3s;
+    }
+
+    /* inline annotation — paragraph highlighted when card cite hovered */
+    .article p[data-anchor].linked {
+      background: linear-gradient(90deg, rgba(124,58,237,0.08), rgba(236,72,153,0.04));
+      border-left: 2px solid var(--copilot-purple);
+      padding-left: 10px;
+      margin-left: -12px;
+    }
+
+    /* inline pill annotation in text */
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      vertical-align: baseline;
+      background: var(--copilot-grad);
+      color: white;
+      padding: 1px 7px 1px 5px;
+      border-radius: 999px;
+      font-size: 10px;
+      font-weight: 700;
+      margin-left: 3px;
+      cursor: pointer;
+      box-shadow: 0 2px 6px var(--copilot-glow);
+    }
+    .pill::before {
+      content: "✦";
+      font-size: 9px;
+    }
+
+    /* SIDEBAR — Canvas mode */
+    .sidebar {
+      width: var(--sidebar-w);
+      background: var(--bg-sidebar);
+      backdrop-filter: blur(40px) saturate(180%);
+      -webkit-backdrop-filter: blur(40px) saturate(180%);
+      border-left: 0.5px solid rgba(0,0,0,0.1);
+      display: flex;
+      flex-direction: column;
+      flex-shrink: 0;
+    }
+
+    /* ====== STATUS BAR (顶部恒久信息) ====== */
+    .status-bar {
+      padding: 12px 14px;
+      border-bottom: 0.5px solid rgba(0,0,0,0.06);
+      background: linear-gradient(180deg, rgba(124,58,237,0.04), transparent);
+    }
+    .status-task {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+    .status-task .task-orb {
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: var(--copilot-grad);
+      box-shadow: 0 0 10px var(--copilot-glow);
+      animation: orbBreath 3.5s ease infinite;
+      flex-shrink: 0;
+    }
+    @keyframes orbBreath {
+      0%, 100% { box-shadow: 0 0 8px var(--copilot-glow); }
+      50% { box-shadow: 0 0 14px var(--copilot-glow), 0 0 6px rgba(236,72,153,0.3); }
+    }
+    .status-task .task-info {
+      flex: 1;
+      min-width: 0;
+    }
+    .status-task .task-label {
+      font-size: 10px;
+      color: var(--text-tertiary);
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+    }
+    .status-task .task-name {
+      font-size: 13.5px;
+      font-weight: 700;
+      color: var(--text-primary);
+      line-height: 1.3;
+    }
+    .status-task .task-actions {
+      display: flex;
+      gap: 2px;
+    }
+    .status-task .task-actions button {
+      border: none;
+      background: transparent;
+      width: 24px;
+      height: 24px;
+      border-radius: 5px;
+      cursor: pointer;
+      color: var(--text-secondary);
+      font-size: 12px;
+      font-family: inherit;
+    }
+    .status-task .task-actions button:hover { background: rgba(0,0,0,0.06); }
+
+    .status-context {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .ctx-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 9px;
+      background: white;
+      border-radius: 999px;
+      font-size: 10.5px;
+      color: var(--text-secondary);
+      border: 0.5px solid rgba(0,0,0,0.06);
+    }
+    .ctx-pill .ctx-icon { font-size: 11px; }
+    .ctx-pill strong {
+      color: var(--text-primary);
+      font-weight: 600;
+    }
+
+    /* ====== CANVAS (中部卡片堆叠区) ====== */
+    .canvas {
+      flex: 1;
+      overflow-y: auto;
+      padding: 14px 14px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    /* 每张卡片基础样式 */
+    .card {
+      background: var(--bg-card);
+      border-radius: 14px;
+      box-shadow: var(--shadow-card);
+      overflow: hidden;
+      transition: box-shadow 0.2s, transform 0.2s;
+      animation: cardIn 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+    .card:hover { box-shadow: var(--shadow-card-hover); }
+    @keyframes cardIn {
+      from { opacity: 0; transform: translateY(8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .card-head {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 12px 6px;
+    }
+    .card-icon {
+      width: 22px;
+      height: 22px;
+      border-radius: 6px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 12px;
+      flex-shrink: 0;
+      color: white;
+    }
+    .card-icon.compare { background: linear-gradient(135deg, #0ea5e9, #2563eb); }
+    .card-icon.outline { background: linear-gradient(135deg, #16a34a, #15803d); }
+    .card-icon.recommend { background: var(--copilot-grad); }
+    .card-icon.quote { background: linear-gradient(135deg, #f59e0b, #d97706); }
+    .card-icon.related { background: linear-gradient(135deg, #ec4899, #be185d); }
+    .card-icon.insight { background: linear-gradient(135deg, #8b5cf6, #6d28d9); }
+
+    .card-title {
+      flex: 1;
+      font-size: 12.5px;
+      font-weight: 700;
+      color: var(--text-primary);
+      line-height: 1.3;
+    }
+    .card-actions {
+      display: flex;
+      gap: 0;
+      opacity: 0;
+      transition: opacity 0.15s;
+    }
+    .card:hover .card-actions { opacity: 1; }
+    .card-actions button {
+      border: none;
+      background: transparent;
+      width: 24px;
+      height: 24px;
+      border-radius: 5px;
+      cursor: pointer;
+      color: var(--text-secondary);
+      font-size: 11px;
+      font-family: inherit;
+    }
+    .card-actions button:hover { background: rgba(0,0,0,0.06); }
+    .card-actions .pinned { color: var(--copilot-purple); opacity: 1; }
+    .card.pinned .card-actions .pinned { opacity: 1; }
+
+    .card-query {
+      padding: 0 12px 8px;
+      font-size: 10.5px;
+      color: var(--text-tertiary);
+      font-style: italic;
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .card-query::before { content: "↳"; opacity: 0.7; }
+
+    .card-body {
+      padding: 0 12px 12px;
+      font-size: 13px;
+      line-height: 1.6;
+      color: var(--text-primary);
+    }
+
+    /* —— 对比表卡片 —— */
+    .compare-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12px;
+    }
+    .compare-table th {
+      text-align: left;
+      padding: 7px 8px;
+      background: rgba(0,0,0,0.03);
+      border-bottom: 0.5px solid rgba(0,0,0,0.06);
+      color: var(--text-secondary);
+      font-weight: 600;
+      font-size: 10.5px;
+    }
+    .compare-table td {
+      padding: 7px 8px;
+      border-bottom: 0.5px solid rgba(0,0,0,0.04);
+      font-size: 12px;
+    }
+    .compare-table .best {
+      color: #16a34a;
+      font-weight: 600;
+    }
+
+    /* —— Outline 卡片 —— */
+    .outline-list {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .outline-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 8px;
+      padding: 5px 4px;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 12.5px;
+    }
+    .outline-item:hover { background: rgba(0,0,0,0.04); }
+    .outline-num {
+      color: var(--copilot-purple);
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      min-width: 18px;
+    }
+    .outline-text {
+      flex: 1;
+      line-height: 1.5;
+    }
+    .outline-time {
+      font-size: 10px;
+      color: var(--text-tertiary);
+    }
+
+    /* —— 推荐卡片 (高亮 accent) —— */
+    .card.recommend-card {
+      background: linear-gradient(135deg, rgba(124,58,237,0.05), rgba(236,72,153,0.03)), white;
+      border: 0.5px solid rgba(124,58,237,0.15);
+    }
+    .recommend-conclusion {
+      font-size: 13.5px;
+      font-weight: 600;
+      line-height: 1.5;
+      color: var(--text-primary);
+    }
+    .recommend-conclusion strong {
+      color: var(--copilot-purple);
+    }
+    .recommend-because {
+      margin-top: 8px;
+      padding: 8px 10px;
+      background: rgba(255,255,255,0.7);
+      border-radius: 8px;
+      font-size: 11.5px;
+      color: var(--text-secondary);
+      line-height: 1.5;
+    }
+
+    /* —— Quote 卡片 —— */
+    .quote-block {
+      padding: 10px 12px;
+      background: rgba(254,243,199,0.4);
+      border-left: 2px solid #d97706;
+      border-radius: 0 8px 8px 0;
+      font-size: 12.5px;
+      line-height: 1.6;
+      color: #5a3812;
+      font-style: italic;
+    }
+    .quote-source {
+      margin-top: 6px;
+      font-size: 10.5px;
+      color: var(--text-tertiary);
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      font-style: normal;
+    }
+    .quote-source .jump {
+      color: var(--copilot-purple);
+      cursor: pointer;
+      font-weight: 600;
+    }
+
+    /* —— Related (关联) 卡片 —— */
+    .related-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .related-item {
+      display: flex;
+      gap: 8px;
+      padding: 6px;
+      border-radius: 8px;
+      cursor: pointer;
+      align-items: flex-start;
+    }
+    .related-item:hover { background: rgba(0,0,0,0.04); }
+    .related-favicon {
+      width: 26px; height: 26px;
+      border-radius: 6px;
+      flex-shrink: 0;
+      background: linear-gradient(135deg, #1da1f2, #0f6bb8);
+      color: white;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 11px;
+      font-weight: 700;
+    }
+    .related-item .ri-title {
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--text-primary);
+      line-height: 1.4;
+    }
+    .related-item .ri-meta {
+      font-size: 10px;
+      color: var(--text-tertiary);
+      margin-top: 1px;
+    }
+
+    /* —— Insight 卡片 —— */
+    .insight-text {
+      font-size: 12.5px;
+      line-height: 1.65;
+      color: var(--text-primary);
+    }
+    .insight-text .key {
+      background: linear-gradient(transparent 70%, rgba(139,92,246,0.25) 70%);
+      font-weight: 600;
+    }
+
+    /* card cite link */
+    .cite-link {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      background: var(--citation-bg);
+      color: var(--citation-text);
+      min-width: 16px;
+      height: 16px;
+      padding: 0 5px;
+      border-radius: 6px;
+      font-size: 10px;
+      font-weight: 700;
+      margin-left: 3px;
+      cursor: pointer;
+      vertical-align: super;
+      line-height: 1;
+      transition: transform 0.15s;
+    }
+    .cite-link:hover {
+      transform: scale(1.1);
+    }
+
+    /* ====== INPUT (底部) ====== */
+    .input-zone {
+      border-top: 0.5px solid rgba(0,0,0,0.06);
+      padding: 10px 14px 12px;
+      background: rgba(255, 255, 255, 0.6);
+      flex-shrink: 0;
+    }
+    .mode-chips {
+      display: flex;
+      gap: 4px;
+      margin-bottom: 8px;
+    }
+    .mode-chip {
+      border: 0.5px solid rgba(0,0,0,0.08);
+      background: white;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 10.5px;
+      color: var(--text-secondary);
+      cursor: pointer;
+      font-family: inherit;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .mode-chip.active {
+      background: var(--copilot-grad);
+      color: white;
+      border-color: transparent;
+      font-weight: 600;
+    }
+    .mode-chip .badge {
+      font-size: 8.5px;
+      padding: 1px 4px;
+      border-radius: 3px;
+      background: rgba(0,0,0,0.08);
+      color: var(--text-secondary);
+    }
+    .mode-chip.active .badge {
+      background: rgba(255,255,255,0.25);
+      color: white;
+    }
+    .input-row {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+    }
+    .input-row input {
+      flex: 1;
+      border: none;
+      background: rgba(0,0,0,0.04);
+      padding: 10px 12px;
+      border-radius: 10px;
+      font-size: 13px;
+      outline: none;
+      font-family: inherit;
+    }
+    .input-row input:focus { background: rgba(0,0,0,0.06); }
+    .send-btn {
+      border: none;
+      background: var(--copilot-grad);
+      color: white;
+      width: 38px;
+      height: 38px;
+      border-radius: 10px;
+      cursor: pointer;
+      font-family: inherit;
+      font-size: 14px;
+    }
+    .input-meta {
+      display: flex;
+      justify-content: space-between;
+      font-size: 10px;
+      color: var(--text-tertiary);
+      margin-top: 6px;
+      padding: 0 4px;
+    }
+    .input-meta .model::before {
+      content: "● ";
+      color: #28c840;
+    }
+
+    /* Empty state hint (在卡片少时显示) */
+    .empty-hint {
+      padding: 14px;
+      background: linear-gradient(135deg, rgba(124,58,237,0.04), rgba(236,72,153,0.02));
+      border: 0.5px dashed rgba(124,58,237,0.2);
+      border-radius: 12px;
+      font-size: 11.5px;
+      color: var(--text-secondary);
+      line-height: 1.6;
+      text-align: center;
+    }
+    .empty-hint strong {
+      color: var(--copilot-purple);
+    }
+
+    /* connection line — 卡片 cite hover 时画到原文 */
+    .connection-svg {
+      position: absolute;
+      top: 0; left: 0;
+      width: 100%; height: 100%;
+      pointer-events: none;
+      z-index: 50;
+    }
+    .connection-path {
+      fill: none;
+      stroke: var(--copilot-purple);
+      stroke-width: 2;
+      stroke-dasharray: 4 4;
+      opacity: 0;
+      transition: opacity 0.25s;
+      filter: drop-shadow(0 0 4px var(--copilot-glow));
+    }
+    .connection-path.show {
+      opacity: 0.6;
+      animation: dash 1s linear infinite;
+    }
+    @keyframes dash {
+      to { stroke-dashoffset: -16; }
+    }
+
+    .design-note {
+      font-size: 11.5px;
+      color: rgba(0,0,0,0.5);
+      max-width: 900px;
+      text-align: center;
+      line-height: 1.7;
+    }
+    .design-note strong { color: var(--copilot-purple); }
+  </style>
+</head>
+<body>
+
+  <div class="browser-window">
+
+    <svg class="connection-svg" id="conn-svg">
+      <path class="connection-path" id="conn-path" d="" />
+    </svg>
+
+    <div class="window-chrome">
+      <div class="titlebar">
+        <div class="traffic-lights">
+          <span class="light red"></span>
+          <span class="light yellow"></span>
+          <span class="light green"></span>
+        </div>
+        <div class="tabs">
+          <div class="tab active"><span class="favicon"></span>大模型微调:LoRA 与 QLoRA</div>
+        </div>
+      </div>
+      <div class="toolbar">
+        <button class="toolbar-btn">‹</button>
+        <button class="toolbar-btn">›</button>
+        <button class="toolbar-btn">↻</button>
+        <div class="address-bar">example.com/blog/lora-qlora-guide</div>
+        <button class="toolbar-btn">★</button>
+        <button class="toolbar-btn">📖</button>
+      </div>
+    </div>
+
+    <div class="browser-body">
+
+      <!-- PAGE -->
+      <div class="page-area">
+        <article class="article">
+          <h1>大模型微调:从 LoRA 到 QLoRA 的完整指南</h1>
+          <div class="meta">作者: AI 实验室 · 2026 年 3 月 · 阅读时长 8 分钟</div>
+
+          <p data-anchor="p1">过去两年,大模型微调技术经历了快速演进。从早期的全参数微调,到 Adapter、Prefix Tuning,再到目前最流行的 LoRA(Low-Rank Adaptation)和 QLoRA<span class="pill" data-cite="p1">3</span>,微调成本不断下降,门槛也越来越低。</p>
+
+          <h2>LoRA 的核心思想</h2>
+          <p data-anchor="p2">LoRA 通过在原模型权重上引入<strong>低秩矩阵分解</strong>,只训练这个小型的"增量",而冻结原始权重。这让显存占用大幅降低,通常可以减少 60-80%<span class="pill" data-cite="p2">2</span>,同时保持接近全量微调的性能。</p>
+
+          <p data-anchor="p3">这种方法对于消费级 GPU(如 RTX 4090)非常友好,即使在单卡环境下也能完成 7B 甚至 13B 模型的微调<span class="pill" data-cite="p3">4</span>。</p>
+
+          <h2>QLoRA:更进一步的量化</h2>
+          <p data-anchor="p4">QLoRA 在 LoRA 基础上引入 <strong>4-bit NormalFloat 量化</strong>,把原模型权重压缩到 1/4 大小。这意味着 65B 的 LLaMA 模型可以在单张 48GB 显卡上微调<span class="pill" data-cite="p4">2</span>。</p>
+
+          <p data-anchor="p5">但量化也带来了精度损失的隐忧。实际测试中,QLoRA 在大多数任务上与 LoRA 性能相当,只在少数高度复杂的推理任务上有 1-2% 的差距<span class="pill" data-cite="p5">2</span>。</p>
+
+          <h2>何时选哪个</h2>
+          <p data-anchor="p6">如果你的显存充足(单卡 80GB+),LoRA 是更稳的选择;如果资源紧张或需要做大模型实验,QLoRA 是必备工具。</p>
+        </article>
+      </div>
+
+      <!-- SIDEBAR — CANVAS -->
+      <aside class="sidebar">
+
+        <!-- Status Bar 永远在场 -->
+        <div class="status-bar">
+          <div class="status-task">
+            <div class="task-orb"></div>
+            <div class="task-info">
+              <div class="task-label">研究中</div>
+              <div class="task-name">微调技术选型</div>
+            </div>
+            <div class="task-actions">
+              <button title="重命名任务">✎</button>
+              <button title="结束研究">⌫</button>
+            </div>
+          </div>
+          <div class="status-context">
+            <span class="ctx-pill"><span class="ctx-icon">📄</span><strong>1</strong> Tab</span>
+            <span class="ctx-pill"><span class="ctx-icon">📚</span><strong>12</strong> 条相关</span>
+            <span class="ctx-pill"><span class="ctx-icon">🕐</span><strong>5</strong> 分钟前看过 QLoRA 论文</span>
+          </div>
+        </div>
+
+        <!-- Canvas 卡片堆叠 -->
+        <div class="canvas">
+
+          <!-- Card 1: 个性化推荐 (任务结论) -->
+          <div class="card recommend-card pinned">
+            <div class="card-head">
+              <div class="card-icon recommend">🎯</div>
+              <div class="card-title">给你的建议</div>
+              <div class="card-actions">
+                <button class="pinned" title="已 pin">📌</button>
+                <button title="全屏">⛶</button>
+                <button title="更多">⋯</button>
+              </div>
+            </div>
+            <div class="card-query">"我 RTX 4090 该用 LoRA 还是 QLoRA?"</div>
+            <div class="card-body">
+              <div class="recommend-conclusion">
+                你的 4090 (24GB),7B 用 <strong>LoRA</strong>,13B-30B 用 <strong>QLoRA</strong>,30B+ 必须 <strong>QLoRA</strong> <span class="cite-link" data-anchor="p3">3</span>
+              </div>
+              <div class="recommend-because">
+                <strong>为什么</strong>:文章里提到 RTX 4090 是 LoRA 微调 7-13B 的"甜点配置"<span class="cite-link" data-anchor="p3">3</span>;30B+ 模型即使加 LoRA 也吃光显存,必须靠 QLoRA 的 4-bit 量化 <span class="cite-link" data-anchor="p4">4</span>。
+              </div>
+            </div>
+          </div>
+
+          <!-- Card 2: 对比表 -->
+          <div class="card">
+            <div class="card-head">
+              <div class="card-icon compare">📊</div>
+              <div class="card-title">LoRA vs QLoRA · 对比表</div>
+              <div class="card-actions">
+                <button title="pin">📌</button>
+                <button title="全屏">⛶</button>
+                <button title="更多">⋯</button>
+              </div>
+            </div>
+            <div class="card-query">"对比 LoRA 和 QLoRA"</div>
+            <div class="card-body">
+              <table class="compare-table">
+                <thead>
+                  <tr>
+                    <th>维度</th>
+                    <th>LoRA</th>
+                    <th>QLoRA</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td>显存占用</td>
+                    <td>减少 60-80%</td>
+                    <td class="best">减少 87%+</td>
+                  </tr>
+                  <tr>
+                    <td>最大模型</td>
+                    <td>30B (单 80G 卡)</td>
+                    <td class="best">65B (单 48G 卡)</td>
+                  </tr>
+                  <tr>
+                    <td>性能保真</td>
+                    <td class="best">100%</td>
+                    <td>98-99%</td>
+                  </tr>
+                  <tr>
+                    <td>训练速度</td>
+                    <td class="best">较快</td>
+                    <td>略慢 (量化开销)</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- Card 3: Outline -->
+          <div class="card">
+            <div class="card-head">
+              <div class="card-icon outline">📋</div>
+              <div class="card-title">文章大纲</div>
+              <div class="card-actions">
+                <button title="pin">📌</button>
+                <button title="全屏">⛶</button>
+                <button title="更多">⋯</button>
+              </div>
+            </div>
+            <div class="card-query">自动生成 · 阅读时长 8 分钟</div>
+            <div class="card-body">
+              <div class="outline-list">
+                <div class="outline-item">
+                  <span class="outline-num">1</span>
+                  <span class="outline-text">微调技术演进史</span>
+                  <span class="outline-time">1 min</span>
+                </div>
+                <div class="outline-item">
+                  <span class="outline-num">2</span>
+                  <span class="outline-text">LoRA 的核心思想:低秩矩阵分解</span>
+                  <span class="outline-time">2 min</span>
+                </div>
+                <div class="outline-item">
+                  <span class="outline-num">3</span>
+                  <span class="outline-text">QLoRA:4-bit 量化与极致显存优化</span>
+                  <span class="outline-time">3 min</span>
+                </div>
+                <div class="outline-item">
+                  <span class="outline-num">4</span>
+                  <span class="outline-text">何时选哪个 — 决策树</span>
+                  <span class="outline-time">2 min</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Card 4: Quote -->
+          <div class="card">
+            <div class="card-head">
+              <div class="card-icon quote">💬</div>
+              <div class="card-title">值得记住的一句</div>
+              <div class="card-actions">
+                <button title="pin">📌</button>
+                <button title="复制">⎘</button>
+                <button title="更多">⋯</button>
+              </div>
+            </div>
+            <div class="card-query">AI 自动从文章里挑出</div>
+            <div class="card-body">
+              <div class="quote-block">
+                "QLoRA 让 65B LLaMA 在单张 48GB 显卡上微调——这在 LoRA 时代几乎不可想象。"
+              </div>
+              <div class="quote-source">
+                📄 第 4 段 · <span class="jump" data-anchor="p4">跳转 →</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Card 5: Related (跨知识库关联) -->
+          <div class="card">
+            <div class="card-head">
+              <div class="card-icon related">🌐</div>
+              <div class="card-title">你之前还看过</div>
+              <div class="card-actions">
+                <button title="pin">📌</button>
+                <button title="全屏">⛶</button>
+                <button title="更多">⋯</button>
+              </div>
+            </div>
+            <div class="card-query">基于知识库语义匹配 · 12 条</div>
+            <div class="card-body">
+              <div class="related-list">
+                <div class="related-item">
+                  <div class="related-favicon">📄</div>
+                  <div>
+                    <div class="ri-title">QLoRA 原始论文:Efficient Finetuning of Quantized LLMs</div>
+                    <div class="ri-meta">arxiv.org · 5 分钟前看过</div>
+                  </div>
+                </div>
+                <div class="related-item">
+                  <div class="related-favicon" style="background:linear-gradient(135deg,#fa541c,#c43d10)">知</div>
+                  <div>
+                    <div class="ri-title">RTX 4090 微调 7B 模型实战</div>
+                    <div class="ri-meta">知乎 · 上周</div>
+                  </div>
+                </div>
+                <div class="related-item">
+                  <div class="related-favicon" style="background:linear-gradient(135deg,#52c41a,#389e0d)">G</div>
+                  <div>
+                    <div class="ri-title">PEFT 库源码分析</div>
+                    <div class="ri-meta">GitHub · 2 周前</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Card 6: Insight -->
+          <div class="card">
+            <div class="card-head">
+              <div class="card-icon insight">💡</div>
+              <div class="card-title">深度见解</div>
+              <div class="card-actions">
+                <button title="pin">📌</button>
+                <button title="全屏">⛶</button>
+                <button title="更多">⋯</button>
+              </div>
+            </div>
+            <div class="card-query">"QLoRA 真的没有副作用吗?"</div>
+            <div class="card-body">
+              <div class="insight-text">
+                文章里说 QLoRA 在<span class="key">"少数复杂推理任务"</span>上落后 1-2% <span class="cite-link" data-anchor="p5">5</span>,但这个表述偏保守 — 社区实测在<strong>数学和代码推理</strong>上,差距可能放大到 3-5%。如果你的任务对推理质量敏感,建议先用 LoRA 做 baseline。
+              </div>
+            </div>
+          </div>
+
+          <div class="empty-hint">
+            ⌘L 或在下方输入继续提问 · 答案会作为新卡片堆叠到顶部 · <strong>每张卡片都可 pin / 全屏 / 拖到知识库</strong>
+          </div>
+
+        </div>
+
+        <!-- Input Zone 底部 -->
+        <div class="input-zone">
+          <div class="mode-chips">
+            <button class="mode-chip active">💬 Quick Ask <span class="badge">轻问轻答</span></button>
+            <button class="mode-chip">📋 Make Card <span class="badge">沉淀</span></button>
+            <button class="mode-chip">🔬 Research <span class="badge">深度</span></button>
+          </div>
+          <div class="input-row">
+            <input placeholder="问 Copilot,或要它做什么..." />
+            <button class="send-btn">↑</button>
+          </div>
+          <div class="input-meta">
+            <span class="model">Siku · doubao-pro</span>
+            <span>本次研究累计 ¥0.018</span>
+          </div>
+        </div>
+
+      </aside>
+
+    </div>
+  </div>
+
+  <div class="design-note">
+    <strong>核心改变</strong>:sidebar 不再是对话流,而是<strong>研究画布</strong>——每次问答的产出以<strong>结构化卡片</strong>(对比表 / outline / 推荐 / 引用 / 关联 / 见解)落下,可 pin / 全屏 / 拖到知识库。<br>
+    <strong>顶部 Status Bar</strong> 永远显示"任务 + Copilot 已知什么",取代 chip 切换。<br>
+    <strong>底部三档模式</strong>:Quick Ask (轻问不留卡) / Make Card (沉淀新卡片) / Research (深度,可触发 agent)<br>
+    <strong>关键交互试试</strong>:hover 卡片里的琥珀色引用 <span class="cite-link" style="cursor:pointer">3</span> 角标,或正文里的紫色 <span class="pill" style="cursor:pointer">N</span> 标 — 原文段落会高亮 + <strong>画一条紫色虚线连过去</strong>(跨边界的可视化关联)
+  </div>
+
+  <script>
+    // 连接线交互
+    const svg = document.getElementById('conn-svg');
+    const path = document.getElementById('conn-path');
+    const body = document.querySelector('.browser-body');
+
+    function showConnection(citeEl, anchorId) {
+      const para = document.querySelector(`[data-anchor="${anchorId}"]`);
+      if (!para) return;
+      para.classList.add('linked');
+
+      // 计算起点(段落右侧)和终点(cite 左侧)
+      const bRect = body.getBoundingClientRect();
+      const pRect = para.getBoundingClientRect();
+      const cRect = citeEl.getBoundingClientRect();
+
+      const x1 = pRect.right - bRect.left;
+      const y1 = pRect.top - bRect.top + pRect.height / 2;
+      const x2 = cRect.left - bRect.left;
+      const y2 = cRect.top - bRect.top + cRect.height / 2;
+
+      const midX = (x1 + x2) / 2;
+      const d = `M ${x1} ${y1} C ${midX} ${y1}, ${midX} ${y2}, ${x2} ${y2}`;
+      path.setAttribute('d', d);
+      path.classList.add('show');
+    }
+    function hideConnection() {
+      path.classList.remove('show');
+      document.querySelectorAll('.article p.linked').forEach(p => p.classList.remove('linked'));
+    }
+
+    document.querySelectorAll('.cite-link, .pill, .quote-source .jump').forEach(el => {
+      const anchor = el.dataset.anchor || el.dataset.cite;
+      if (!anchor) return;
+      el.addEventListener('mouseenter', () => showConnection(el, anchor));
+      el.addEventListener('mouseleave', hideConnection);
+      el.addEventListener('click', () => {
+        const target = document.querySelector(`[data-anchor="${anchor}"]`);
+        if (target) {
+          target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          target.classList.add('linked');
+          setTimeout(() => target.classList.remove('linked'), 2400);
+        }
+      });
+    });
+
+    // Mode chip 切换
+    document.querySelectorAll('.mode-chip').forEach(c => {
+      c.addEventListener('click', () => {
+        document.querySelectorAll('.mode-chip').forEach(x => x.classList.remove('active'));
+        c.classList.add('active');
+      });
+    });
+  </script>
+</body>
+</html>

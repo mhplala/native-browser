@@ -140,12 +140,45 @@ CefRefPtr<CefResourceHandler> AppSchemeHandlerFactory::Create(
         NSLog(@"[scheme] → readlater.json %lu bytes", (unsigned long)d.length);
         return new StaticResourceHandler(d, @"application/json");
     }
+    // Weather snapshot: WeatherStore writes a single object (not an array)
+    // so use `null` as the empty-state instead of the LoadSnapshotJSON
+    // default `[]`. Frontend treats null as "no data yet" and renders the
+    // authorization prompt chip.
+    if ([path isEqualToString:@"/weather.json"]) {
+        NSURL *appSupport = [[NSFileManager defaultManager]
+            URLForDirectory:NSApplicationSupportDirectory
+                   inDomain:NSUserDomainMask
+          appropriateForURL:nil
+                     create:NO
+                      error:nil];
+        NSData *d = nil;
+        if (appSupport) {
+            NSURL *file = [[appSupport URLByAppendingPathComponent:@"NativeBrowser" isDirectory:YES]
+                                           URLByAppendingPathComponent:@"weather.json"];
+            d = [NSData dataWithContentsOfURL:file];
+        }
+        if (!d) d = [@"null" dataUsingEncoding:NSUTF8StringEncoding];
+        NSLog(@"[scheme] → weather.json %lu bytes", (unsigned long)d.length);
+        return new StaticResourceHandler(d, @"application/json");
+    }
 
     // Mutation endpoints — page hits these via fetch() with a `url` query
     // param. Scheme handler runs on the CEF IO thread, so we just post a
     // NotificationCenter event with the target URL and let the controller
     // (on main) do the SQLite work. Reply 200 with `{ok:true}` so JS knows
     // it can refresh its list.
+    // Weather refresh: notify the controller to call WeatherStore.forceRefresh
+    // (Swift async on main; we can't await it from here on the IO thread).
+    // Frontend then re-fetches /weather.json once the controller has updated
+    // the snapshot file on disk.
+    if ([path isEqualToString:@"/weather/refresh"]) {
+        NSLog(@"[scheme] → NBRefreshWeather");
+        [[NSNotificationCenter defaultCenter]
+            postNotificationName:@"NBRefreshWeather" object:nil userInfo:nil];
+        NSData *ok = [@"{\"ok\":true}" dataUsingEncoding:NSUTF8StringEncoding];
+        return new StaticResourceHandler(ok, @"application/json");
+    }
+
     if ([path isEqualToString:@"/delete-bookmark"] ||
         [path isEqualToString:@"/delete-readlater"] ||
         [path isEqualToString:@"/toggle-readlater"]) {

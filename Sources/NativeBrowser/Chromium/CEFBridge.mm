@@ -139,17 +139,29 @@ public:
         // canvas, video and WebGL. Leaving the flags off restores 60/120Hz
         // animations.)
 
-        // Chromium otherwise tries to read/write OS Keychain entries for
-        // cookie / OSCrypt encryption keys, which prompts the user on
-        // every launch. The mock keychain lives in memory only — fine for
-        // a single-instance browser without password sync. Matches cefclient
-        // tests/shared/browser/client_app_browser.cc.
-#if defined(OS_MAC) || 1   // OS_MAC isn't visible at compile time on this
-                           // wrapper-only build; we know we're on macOS.
-        if (process_type.empty() && !command_line->HasSwitch("use-mock-keychain")) {
-            command_line->AppendSwitch("use-mock-keychain");
+        // Password / credential storage backend. We used to pass
+        // --use-mock-keychain (cefclient's test default) to avoid keychain
+        // prompts on launch, but that backend lives in process memory only
+        // and breaks anything that touches stored credentials:
+        //   * Saved passwords / autofill — never persist.
+        //   * WebAuthn platform authenticator (Touch ID + iCloud Passkeys)
+        //     — Chromium probes Keychain availability during init and
+        //     falls back to "no platform authenticator" when it sees the
+        //     mock backend.
+        //   * Cookie / OSCrypt encryption — the in-memory key is reset
+        //     each launch, so encrypted cookies effectively don't persist.
+        //
+        // `--password-store=basic` keeps the saved-passwords table in our
+        // own profile file, encrypted with a process-derived key. macOS
+        // Keychain is still consulted by AuthenticationServices for
+        // platform-authenticator passkeys; that flow is independent and
+        // doesn't trigger the cookie-key prompt. First launch may produce
+        // one Keychain access prompt for the OSCrypt master key; once the
+        // app is properly signed the entry is bound to our signature and
+        // subsequent launches are silent.
+        if (process_type.empty() && !command_line->HasSwitch("password-store")) {
+            command_line->AppendSwitchWithValue("password-store", "basic");
         }
-#endif
     }
 
     void OnRegisterCustomSchemes(CefRawPtr<CefSchemeRegistrar> registrar) override {
@@ -240,8 +252,16 @@ static CefRefPtr<NativeBrowserCEFApp> NativeBrowserCEFAppInstance;
         return NO;
     }
 
-    NSURL *cacheURL = [[appSupportURL URLByAppendingPathComponent:@"NativeBrowser" isDirectory:YES]
-        URLByAppendingPathComponent:@"CEFCache" isDirectory:YES];
+    // CEF 148 requires cache_path to live under root_cache_path. If only
+    // cache_path is set and root_cache_path is empty, CEF silently falls
+    // back to in-memory storage — cookies, localStorage and login state
+    // all evaporate on restart. Set both, with cache_path nested inside.
+    NSURL *rootURL = [appSupportURL URLByAppendingPathComponent:@"NativeBrowser" isDirectory:YES];
+    if (!EnsureDirectory(rootURL, @"Unable to create CEF root cache directory")) {
+        NativeBrowserCEFLibraryLoader.reset();
+        return NO;
+    }
+    NSURL *cacheURL = [rootURL URLByAppendingPathComponent:@"CEFCache" isDirectory:YES];
     if (!EnsureDirectory(cacheURL, @"Unable to create CEF cache directory")) {
         NativeBrowserCEFLibraryLoader.reset();
         return NO;
@@ -279,7 +299,14 @@ static CefRefPtr<NativeBrowserCEFApp> NativeBrowserCEFAppInstance;
     // Leave browser_subprocess_path empty so CEF uses its built-in default
     // ("Contents/Frameworks/<App> Helper.app/Contents/MacOS/<App> Helper").
     // Explicit paths break the renderer-type fallback in CEF 148.
+    SetCEFString(&settings.root_cache_path, rootURL.path);
     SetCEFString(&settings.cache_path, cacheURL.path);
+    // By default CEF only persists cookies that have an explicit expiry —
+    // "session cookies" (used by most login flows) are dropped on restart,
+    // which manifests as users having to log in to every site every time
+    // they relaunch. Persist them too. CEF stores them encrypted on disk
+    // and clears them only when an actual browser session truly ends.
+    settings.persist_session_cookies = true;
     SetCEFString(&settings.log_file, [logsURL.path stringByAppendingPathComponent:@"cef.log"]);
     SetCEFString(&settings.locale, @"en-US");
 

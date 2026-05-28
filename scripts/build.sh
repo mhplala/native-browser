@@ -16,6 +16,23 @@ fi
 
 export MACOSX_DEPLOYMENT_TARGET=15.0
 
+# Signing identity. Default to Stev Wang's Developer ID — the one that lets
+# Touch ID / iCloud-Passkey platform authenticators actually work under
+# WebAuthn. Ad-hoc signing makes Chromium probe the keychain, get a "not
+# trusted" response, and fall back to "no platform authenticator available".
+# Override with CODESIGN_IDENTITY=- for fast ad-hoc rebuilds (e.g. CI).
+CODESIGN_IDENTITY="${CODESIGN_IDENTITY:-Developer ID Application: Stev Wang (UK68KKX58X)}"
+
+# Hardened runtime is required under Developer ID for entitlements (JIT,
+# library-validation override) to actually take effect. With hardened
+# runtime off, codesign accepts the entitlements file but the kernel
+# ignores it at exec time. Skip it for ad-hoc — hardened-runtime + ad-hoc
+# has known edge cases around library validation.
+CODESIGN_OPTS=()
+if [[ "$CODESIGN_IDENTITY" != "-" ]]; then
+  CODESIGN_OPTS+=(--options runtime)
+fi
+
 rm -rf "$APP_DIR"
 mkdir -p "$MACOS_DIR" "$RESOURCES_DIR" "$FRAMEWORKS_DIR"
 
@@ -55,6 +72,27 @@ if [[ "$WITH_CEF" == "1" ]]; then
   CEF_WRAPPER="$("$ROOT_DIR/scripts/build-cef-wrapper.sh")"
 
   cp -R "$CEF_FRAMEWORK" "$FRAMEWORKS_DIR/"
+  # CEF ships the framework binary linker-signed only (no
+  # _CodeSignature/CodeResources directory). When the outer app is signed
+  # with Hardened Runtime + a real dev cert, codesign fails to seal the
+  # bundle with: "code has no resources but signature indicates they must
+  # be present". Re-sign the framework with our identity here so it gets
+  # a proper resource manifest. The framework also bundles several nested
+  # Mach-O dylibs in Libraries/ (libEGL, libGLESv2, libcef_sandbox,
+  # libvk_swiftshader) — codesign of the framework bundle doesn't recurse
+  # into them, so re-sign each one explicitly first. Without this, the
+  # helpers' disable-library-validation entitlement still lets them load
+  # at runtime, but `codesign --verify --deep` reports the framework as
+  # unsealed.
+  CEF_FRAMEWORK_IN_BUNDLE="$FRAMEWORKS_DIR/Chromium Embedded Framework.framework"
+  for lib in "$CEF_FRAMEWORK_IN_BUNDLE/Libraries/"*.dylib; do
+    codesign --force --sign "$CODESIGN_IDENTITY" "${CODESIGN_OPTS[@]}" \
+      --timestamp=none \
+      "$lib"
+  done
+  codesign --force --sign "$CODESIGN_IDENTITY" "${CODESIGN_OPTS[@]}" \
+    --timestamp=none \
+    "$CEF_FRAMEWORK_IN_BUNDLE"
   mkdir -p "$CEF_BRIDGE_BUILD_DIR"
   mkdir -p "$HELPER_MACOS"
   cp "$ROOT_DIR/Resources/HelperInfo.plist" "$HELPER_CONTENTS/Info.plist"
@@ -82,8 +120,10 @@ if [[ "$WITH_CEF" == "1" ]]; then
 
   # Sign the helper with JIT/library-validation entitlements so the macOS
   # kernel will let the renderer subprocess allocate V8 executable pages
-  # and dlopen the unsigned Chromium framework.
-  codesign --force --sign - \
+  # and dlopen the embedded Chromium framework. Developer ID + hardened
+  # runtime is required for the entitlements to actually apply (kernel
+  # ignores them otherwise).
+  codesign --force --sign "$CODESIGN_IDENTITY" "${CODESIGN_OPTS[@]}" \
     --entitlements "$ROOT_DIR/Resources/Helper.entitlements" \
     --timestamp=none \
     "$HELPER_APP"
@@ -122,7 +162,7 @@ if [[ "$WITH_CEF" == "1" ]]; then
       -c "Set :CFBundleIdentifier dev.steve.nativebrowser.helper.${VARIANT_ID_SUFFIX}" \
       "$VARIANT_CONTENTS/Info.plist"
     printf "APPL????" > "$VARIANT_CONTENTS/PkgInfo"
-    codesign --force --sign - \
+    codesign --force --sign "$CODESIGN_IDENTITY" "${CODESIGN_OPTS[@]}" \
       --entitlements "$ROOT_DIR/Resources/Helper.entitlements" \
       --timestamp=none \
       "$VARIANT_APP"
@@ -179,6 +219,7 @@ if [[ "$WITH_CEF" == "1" ]]; then
     -framework AppKit \
     -framework Cocoa \
     -framework "Chromium Embedded Framework" \
+    -framework CoreLocation \
     -F"$FRAMEWORKS_DIR" \
     -Xlinker -rpath \
     -Xlinker @executable_path/../Frameworks \
@@ -188,6 +229,7 @@ if [[ "$WITH_CEF" == "1" ]]; then
     "$ROOT_DIR/Sources/NativeBrowser/History/"*.swift \
     "$ROOT_DIR/Sources/NativeBrowser/Bookmarks/"*.swift \
     "$ROOT_DIR/Sources/NativeBrowser/ReadLater/"*.swift \
+    "$ROOT_DIR/Sources/NativeBrowser/Weather/"*.swift \
     "$ROOT_DIR/Sources/NativeBrowser/Chromium/BrowserHosting.swift" \
     "$ROOT_DIR/Sources/NativeBrowser/Chromium/EmptyBrowserHost.swift" \
     "$ROOT_DIR/Sources/NativeBrowser/Chromium/BrowserContainerView.swift" \
@@ -204,15 +246,66 @@ else
     -swift-version 6 \
     -target "$SWIFT_TARGET" \
     -framework AppKit \
+    -framework CoreLocation \
     "$ROOT_DIR/Sources/NativeBrowser/Core/"*.swift \
     "$ROOT_DIR/Sources/NativeBrowser/History/"*.swift \
     "$ROOT_DIR/Sources/NativeBrowser/Bookmarks/"*.swift \
     "$ROOT_DIR/Sources/NativeBrowser/ReadLater/"*.swift \
+    "$ROOT_DIR/Sources/NativeBrowser/Weather/"*.swift \
     "$ROOT_DIR/Sources/NativeBrowser/Chromium/BrowserHosting.swift" \
     "$ROOT_DIR/Sources/NativeBrowser/Chromium/EmptyBrowserHost.swift" \
     "$ROOT_DIR/Sources/NativeBrowser/UI/"*.swift \
     "$ROOT_DIR/Sources/NativeBrowser/App/"*.swift \
     -o "$MACOS_DIR/NativeBrowser"
 fi
+
+# Sign the main bundle with a real Apple Development cert (team
+# KZEMH6439V — Jinxin Wang's dev identity in keychain). Reasons:
+#   1. LaunchServices keys default-browser registration on bundle ID +
+#      code-signing identifier. Without any signature, the identifier
+#      can shift between rebuilds and "Default browser" settings get
+#      silently dropped. Pinning --identifier locks it to our bundle ID.
+#   2. NSWorkspace.setDefaultApplication(...) is rejected by macOS for
+#      completely unsigned apps on recent releases.
+#   3. Keychain entries (passwords, OSCrypt cookie keys) are bound to a
+#      stable code-signing identifier. Without one, Chromium would prompt
+#      for keychain access on every rebuild.
+#   4. WeatherKit (used by the newtab weather chip) refuses to serve any
+#      app signed ad-hoc — it validates that the entitlement was issued
+#      under a real Apple Developer team. Hence switching from --sign -
+#      to the dev cert. If the cert ever leaves the keychain (e.g. you
+#      moved Macs) regenerate via Xcode → Settings → Accounts → Manage
+#      Certificates or override SIGNING_IDENTITY in your environment.
+# Helpers stay ad-hoc inside the --with-cef block; mixing identities is
+# fine because the helpers are nested *apps* (not dylibs) and the kernel
+# doesn't enforce team match across nested app bundles. The main app's
+# disable-library-validation entitlement covers dlopen of the unsigned
+# Chromium framework.
+#
+# Entitlements (App.entitlements):
+#   * com.apple.developer.weatherkit — gates WeatherKit calls
+#   * JIT / unsigned-executable-memory / disable-library-validation —
+#     same reasoning as the helpers (Chromium's browser process touches
+#     these paths too, just less often than the renderer).
+#   * network.client — outbound HTTP(S), obviously.
+# Touch ID for WebAuthn passkeys requires NSFaceIDUsageDescription in
+# Info.plist; CoreLocation prompt requires NSLocationWhenInUseUsageDescription;
+# both already in place.
+#
+# --options runtime turns on Hardened Runtime. Required by macOS for any
+# entitlement that interacts with Apple's signed services (WeatherKit's
+# entitlement is one of them — without hardened runtime the check fails
+# even with the entitlement present). The JIT-related entitlements are
+# specifically designed to relax hardened-runtime restrictions, so the
+# combination is consistent.
+# Variable may already be set inside the --with-cef block (for the CEF
+# framework re-sign step). Re-resolve here so non-CEF builds also pick it up.
+SIGNING_IDENTITY="${SIGNING_IDENTITY:-Apple Development: Jinxin Wang (KZEMH6439V)}"
+codesign --force --sign "$SIGNING_IDENTITY" \
+  --entitlements "$ROOT_DIR/Resources/App.entitlements" \
+  --identifier dev.steve.nativebrowser \
+  --options runtime \
+  --timestamp=none \
+  "$APP_DIR"
 
 echo "$APP_DIR"

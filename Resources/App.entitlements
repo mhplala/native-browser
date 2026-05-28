@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <!-- The main process doesn't run V8 — that's the renderer helper — but
+       Chromium's browser-process code path occasionally creates writable+
+       executable mappings (e.g. some Skia / Blink work). Mirroring the
+       helper's JIT entitlement keeps the kernel from killing us. -->
+  <key>com.apple.security.cs.allow-jit</key>
+  <true/>
+  <key>com.apple.security.cs.allow-unsigned-executable-memory</key>
+  <true/>
+  <!-- App is ad-hoc signed (Developer ID signing happens at distribution
+       time). Without this the loader refuses to dlopen the embedded
+       Chromium framework. -->
+  <key>com.apple.security.cs.disable-library-validation</key>
+  <true/>
+  <!-- Outbound network — the entire point of the app. -->
+  <key>com.apple.security.network.client</key>
+  <true/>
+
+  <!-- (WeatherKit entitlement removed: `com.apple.developer.weatherkit`
+       is a restricted entitlement that requires an embedded
+       provisioning-profile to satisfy AMFI on exec. Without the profile
+       AMFI SIGKILLs the process before any code runs. We're using
+       wttr.in as the weather source for now — no Apple entitlement
+       needed. To switch back to WeatherKit: re-add this key, generate a
+       macOS App Development profile on developer.apple.com that
+       includes WeatherKit capability for Bundle ID
+       dev.steve.nativebrowser, drop it at Contents/embedded.provisionprofile,
+       and revert WeatherStore to the WeatherKit code path.) -->
+</dict>
+</plist>

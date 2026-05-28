@@ -1,0 +1,744 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <title>Case · 飞书文档 — 老板视角预演</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg-desktop: linear-gradient(135deg, #d4dff0 0%, #ead5dd 50%, #d0e1d6 100%);
+      --bg-window-solid: #ffffff;
+      --bg-toolbar: rgba(245, 246, 248, 0.85);
+      --bg-sidebar: rgba(250, 250, 253, 0.88);
+      --text-primary: #1d1d1f;
+      --text-secondary: #6e6e73;
+      --text-tertiary: #a1a1a6;
+      --accent: #007aff;
+      --copilot-grad: linear-gradient(135deg, #7c3aed, #ec4899);
+      --copilot-purple: #7c3aed;
+      --copilot-pink: #ec4899;
+      --copilot-glow: rgba(124, 58, 237, 0.35);
+      --lark-blue: #3370ff;
+      --shadow-window: 0 30px 80px rgba(0,0,0,0.25), 0 0 0 0.5px rgba(0,0,0,0.1);
+      --shadow-card: 0 2px 8px rgba(0,0,0,0.04), 0 0 0 0.5px rgba(0,0,0,0.06);
+    }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", sans-serif;
+      background: var(--bg-desktop);
+      min-height: 100vh;
+      padding: 24px;
+      color: var(--text-primary);
+      -webkit-font-smoothing: antialiased;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 14px;
+    }
+    .demo-controls { display: flex; gap: 10px; align-items: center; }
+    .play-btn {
+      display: flex; align-items: center; gap: 8px;
+      border: none; background: var(--copilot-grad); color: white;
+      padding: 10px 22px; border-radius: 999px;
+      font-size: 14px; font-weight: 600; cursor: pointer;
+      box-shadow: 0 6px 20px var(--copilot-glow);
+      font-family: inherit;
+    }
+    .play-btn:disabled { opacity: 0.5; }
+    .demo-state {
+      font-size: 12px; color: var(--text-secondary);
+      min-width: 360px; text-align: center;
+    }
+    .phase-tag {
+      display: inline-block; background: var(--copilot-grad); color: white;
+      padding: 2px 8px; border-radius: 999px;
+      font-size: 10px; font-weight: 700; margin-right: 6px;
+    }
+    .browser-window {
+      width: 1320px; max-width: 100%; height: 820px;
+      background: var(--bg-window-solid); border-radius: 12px;
+      overflow: hidden; box-shadow: var(--shadow-window);
+      display: flex; flex-direction: column; position: relative;
+    }
+    .window-chrome {
+      background: var(--bg-toolbar);
+      backdrop-filter: blur(20px);
+      border-bottom: 0.5px solid rgba(0,0,0,0.1);
+    }
+    .titlebar { display: flex; align-items: center; padding: 10px 14px 4px; gap: 14px; }
+    .traffic-lights { display: flex; gap: 8px; }
+    .light { width: 12px; height: 12px; border-radius: 50%; }
+    .light.red { background: #ff5f57; } .light.yellow { background: #febc2e; } .light.green { background: #28c840; }
+    .tabs { display: flex; flex: 1; gap: 2px; }
+    .tab {
+      padding: 6px 12px; border-radius: 8px; font-size: 12px;
+      background: white; color: var(--text-primary);
+      box-shadow: 0 1px 3px rgba(0,0,0,0.08);
+      display: flex; align-items: center; gap: 6px;
+    }
+    .tab .favicon {
+      width: 12px; height: 12px; border-radius: 3px;
+      background: var(--lark-blue);
+    }
+    .toolbar { display: flex; align-items: center; gap: 6px; padding: 6px 14px 10px; }
+    .toolbar-btn {
+      border: none; background: transparent;
+      width: 28px; height: 28px; border-radius: 6px;
+      font-size: 13px; color: var(--text-secondary);
+      cursor: pointer; font-family: inherit;
+    }
+    .address-bar {
+      flex: 1; background: rgba(255, 255, 255, 0.7);
+      padding: 6px 14px; border-radius: 8px;
+      font-size: 12px; color: var(--text-secondary);
+      border: 0.5px solid rgba(0,0,0,0.08);
+    }
+    .browser-body {
+      flex: 1; display: flex; position: relative; overflow: hidden;
+    }
+
+    /* 飞书文档页面 */
+    .lark-doc {
+      flex: 1; overflow-y: auto;
+      background: white;
+      position: relative;
+    }
+    .lark-header {
+      padding: 12px 28px;
+      border-bottom: 0.5px solid rgba(0,0,0,0.08);
+      display: flex; align-items: center; gap: 12px;
+      background: white;
+      position: sticky; top: 0; z-index: 5;
+    }
+    .lark-logo {
+      width: 24px; height: 24px;
+      border-radius: 5px;
+      background: var(--lark-blue);
+      color: white; font-size: 12px; font-weight: 700;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .doc-title-bar {
+      font-size: 13px; color: var(--text-secondary);
+      flex: 1;
+    }
+    .doc-collaborators {
+      display: flex; gap: -6px;
+    }
+    .avatar {
+      width: 24px; height: 24px;
+      border-radius: 50%;
+      border: 2px solid white;
+      margin-left: -6px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 10px; font-weight: 700; color: white;
+    }
+    .avatar.me { background: linear-gradient(135deg, #f59e0b, #d97706); }
+    .avatar.zhang { background: linear-gradient(135deg, #10b981, #047857); }
+    .avatar.li { background: linear-gradient(135deg, #ef4444, #b91c1c); }
+    .avatar.boss { background: linear-gradient(135deg, #6366f1, #4338ca); }
+
+    .doc-content {
+      padding: 36px 64px 60px;
+      max-width: 780px;
+      margin: 0 auto;
+      position: relative;
+    }
+    .doc-h1 {
+      font-size: 28px; font-weight: 700; margin-bottom: 6px;
+    }
+    .doc-meta {
+      font-size: 12px; color: var(--text-tertiary);
+      margin-bottom: 22px;
+    }
+    .doc-h2 {
+      font-size: 19px; font-weight: 600;
+      margin-top: 22px; margin-bottom: 10px;
+    }
+    .doc-p {
+      font-size: 14px; line-height: 1.85; color: #2c2c2e;
+      margin-bottom: 12px;
+      position: relative;
+      padding: 4px 0;
+      transition: background 0.3s, padding 0.3s, margin 0.3s;
+      border-left: 2px solid transparent;
+    }
+    .doc-p[data-anchor].linked {
+      background: linear-gradient(90deg, rgba(124,58,237,0.07), transparent);
+      border-left-color: var(--copilot-purple);
+      padding-left: 12px;
+      margin-left: -14px;
+    }
+    .doc-p .selectable {
+      cursor: text;
+      position: relative;
+    }
+    .doc-p .selectable.selected {
+      background: rgba(0, 122, 255, 0.2);
+      box-shadow: 0 0 0 0.5px rgba(0,122,255,0.4);
+    }
+
+    /* 段落侧注 — 老板视角批注 */
+    .boss-note {
+      position: absolute;
+      right: -260px;
+      width: 240px;
+      background: white;
+      border-radius: 10px;
+      padding: 10px 12px;
+      box-shadow: 0 8px 24px rgba(99,102,241,0.18), 0 0 0 0.5px rgba(99,102,241,0.3);
+      border-left: 3px solid #6366f1;
+      font-size: 11.5px;
+      line-height: 1.55;
+      color: var(--text-primary);
+      opacity: 0;
+      transform: translateX(-12px) scale(0.95);
+      transition: opacity 0.5s, transform 0.5s;
+      pointer-events: none;
+      z-index: 20;
+    }
+    .boss-note.show {
+      opacity: 1;
+      transform: translateX(0) scale(1);
+    }
+    .boss-note-head {
+      display: flex; align-items: center; gap: 6px;
+      margin-bottom: 6px;
+      font-size: 10px;
+      color: #6366f1;
+      font-weight: 700;
+    }
+    .boss-note-head .avatar {
+      width: 18px; height: 18px; border-radius: 50%;
+      margin: 0;
+      border: none;
+      font-size: 9px;
+    }
+    .boss-note-arrow {
+      position: absolute;
+      left: -8px; top: 16px;
+      width: 0; height: 0;
+      border-top: 8px solid transparent;
+      border-bottom: 8px solid transparent;
+      border-right: 8px solid white;
+      filter: drop-shadow(-1px 0 0 rgba(99,102,241,0.3));
+    }
+
+    /* 选中浮窗 */
+    .selection-toolbar {
+      position: absolute;
+      background: rgba(20,20,24,0.95);
+      backdrop-filter: blur(20px);
+      padding: 4px;
+      border-radius: 10px;
+      display: none;
+      gap: 1px;
+      box-shadow: 0 8px 30px rgba(0,0,0,0.25);
+      z-index: 90;
+      animation: stIn 0.25s ease;
+    }
+    .selection-toolbar.show { display: flex; }
+    @keyframes stIn {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .selection-toolbar button {
+      border: none; background: transparent; color: white;
+      padding: 6px 10px; border-radius: 6px;
+      font-size: 12px; cursor: pointer;
+      font-family: inherit;
+      display: flex; align-items: center; gap: 4px;
+    }
+    .selection-toolbar button.highlight {
+      background: var(--copilot-grad);
+      animation: stHighlight 0.6s ease;
+    }
+    @keyframes stHighlight {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.08); }
+    }
+    .selection-toolbar .ob {
+      width: 10px; height: 10px; border-radius: 50%; background: var(--copilot-grad);
+    }
+
+    /* SIDEBAR */
+    .sidebar {
+      width: 420px;
+      background: var(--bg-sidebar);
+      backdrop-filter: blur(40px) saturate(180%);
+      -webkit-backdrop-filter: blur(40px) saturate(180%);
+      border-left: 0.5px solid rgba(0,0,0,0.1);
+      display: flex; flex-direction: column;
+      flex-shrink: 0;
+    }
+    .status-bar {
+      padding: 12px 14px;
+      border-bottom: 0.5px solid rgba(0,0,0,0.06);
+      background: linear-gradient(180deg, rgba(124,58,237,0.04), transparent);
+    }
+    .status-task {
+      display: flex; align-items: center; gap: 8px;
+      margin-bottom: 8px;
+    }
+    .task-orb {
+      width: 18px; height: 18px; border-radius: 50%;
+      background: var(--copilot-grad);
+      box-shadow: 0 0 10px var(--copilot-glow);
+      animation: orbBreath 3.5s ease infinite;
+      flex-shrink: 0;
+    }
+    .task-orb.thinking { animation: orbThink 1s ease infinite; }
+    @keyframes orbBreath {
+      0%, 100% { box-shadow: 0 0 8px var(--copilot-glow); }
+      50% { box-shadow: 0 0 14px var(--copilot-glow); }
+    }
+    @keyframes orbThink {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.2); box-shadow: 0 0 20px var(--copilot-glow); }
+    }
+    .task-info { flex: 1; }
+    .task-label {
+      font-size: 10px; color: var(--text-tertiary);
+      font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase;
+    }
+    .task-name {
+      font-size: 13.5px; font-weight: 700;
+      color: var(--text-primary); line-height: 1.3;
+    }
+    .status-context {
+      display: flex; gap: 6px; flex-wrap: wrap;
+    }
+    .ctx-pill {
+      display: inline-flex; align-items: center; gap: 5px;
+      padding: 3px 9px;
+      background: white; border-radius: 999px;
+      font-size: 10.5px; color: var(--text-secondary);
+      border: 0.5px solid rgba(0,0,0,0.06);
+    }
+    .ctx-pill strong { color: var(--text-primary); font-weight: 600; }
+
+    .canvas {
+      flex: 1; overflow-y: auto;
+      padding: 14px;
+      display: flex; flex-direction: column; gap: 12px;
+    }
+    .empty-hint {
+      padding: 28px 14px;
+      background: linear-gradient(135deg, rgba(124,58,237,0.04), rgba(236,72,153,0.02));
+      border: 0.5px dashed rgba(124,58,237,0.2);
+      border-radius: 12px;
+      font-size: 11.5px;
+      color: var(--text-secondary);
+      line-height: 1.6;
+      text-align: center;
+    }
+    .empty-hint.hide { display: none; }
+    .empty-hint strong { color: var(--copilot-purple); }
+
+    .card {
+      background: white;
+      border-radius: 14px;
+      box-shadow: var(--shadow-card);
+      overflow: hidden;
+      opacity: 0;
+      transform: translateY(-12px);
+      max-height: 0;
+      transition: opacity 0.5s, transform 0.5s, max-height 0.5s;
+    }
+    .card.show {
+      opacity: 1; transform: translateY(0); max-height: 700px;
+    }
+    .card-head {
+      display: flex; align-items: center; gap: 8px;
+      padding: 10px 12px 6px;
+    }
+    .card-icon {
+      width: 22px; height: 22px; border-radius: 6px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 12px; color: white;
+      background: linear-gradient(135deg, #6366f1, #4338ca);
+    }
+    .card-title {
+      flex: 1; font-size: 12.5px; font-weight: 700;
+    }
+    .card-query {
+      padding: 0 12px 8px;
+      font-size: 10.5px; color: var(--text-tertiary);
+      font-style: italic;
+    }
+    .card-query::before { content: "↳ "; opacity: 0.7; }
+    .card-body {
+      padding: 0 12px 12px;
+      font-size: 12.5px; line-height: 1.6;
+    }
+    .preview-list { display: flex; flex-direction: column; gap: 8px; }
+    .preview-item {
+      display: flex; gap: 8px;
+      padding: 8px;
+      background: linear-gradient(90deg, rgba(99,102,241,0.06), transparent);
+      border-radius: 8px;
+      border-left: 2px solid #6366f1;
+      opacity: 0; transform: translateY(6px);
+      transition: opacity 0.4s, transform 0.4s;
+    }
+    .preview-item.show { opacity: 1; transform: translateY(0); }
+    .preview-item-num {
+      width: 18px; height: 18px; border-radius: 50%;
+      background: #6366f1; color: white;
+      font-size: 10px; font-weight: 700;
+      display: flex; align-items: center; justify-content: center;
+      flex-shrink: 0;
+    }
+    .preview-item-text {
+      flex: 1;
+      font-size: 12px;
+      line-height: 1.5;
+    }
+    .preview-item-target {
+      font-size: 10.5px;
+      color: var(--text-tertiary);
+      margin-top: 3px;
+    }
+    .preview-summary {
+      margin-top: 10px;
+      padding: 10px;
+      background: rgba(99,102,241,0.06);
+      border-radius: 8px;
+      font-size: 11px;
+      color: var(--text-secondary);
+      line-height: 1.55;
+      opacity: 0;
+      transition: opacity 0.4s;
+    }
+    .preview-summary.show { opacity: 1; }
+
+    /* Input */
+    .input-zone {
+      border-top: 0.5px solid rgba(0,0,0,0.06);
+      padding: 10px 14px 12px;
+      background: rgba(255, 255, 255, 0.6);
+    }
+    .input-zone input {
+      width: 100%;
+      border: none;
+      background: rgba(0,0,0,0.04);
+      padding: 10px 12px;
+      border-radius: 10px;
+      font-size: 13px;
+      outline: none;
+      font-family: inherit;
+    }
+    .input-zone-meta {
+      display: flex; justify-content: space-between;
+      font-size: 10px; color: var(--text-tertiary);
+      margin-top: 6px;
+    }
+
+    /* Ghost cursor */
+    .ghost-cursor {
+      position: absolute;
+      width: 18px; height: 18px;
+      pointer-events: none;
+      z-index: 1000;
+      transition: top 0.7s cubic-bezier(0.4,0,0.2,1), left 0.7s cubic-bezier(0.4,0,0.2,1), opacity 0.2s;
+      opacity: 0;
+    }
+    .ghost-cursor.show { opacity: 1; }
+    .ghost-cursor svg {
+      width: 100%; height: 100%;
+      filter: drop-shadow(0 2px 4px rgba(0,0,0,0.3));
+    }
+    .click-ripple {
+      position: absolute;
+      width: 6px; height: 6px;
+      border-radius: 50%;
+      border: 2px solid var(--copilot-purple);
+      pointer-events: none;
+      z-index: 999;
+      animation: ripple 0.7s ease-out;
+      transform: translate(-50%, -50%);
+    }
+    @keyframes ripple {
+      from { width: 6px; height: 6px; opacity: 1; }
+      to { width: 50px; height: 50px; opacity: 0; }
+    }
+  </style>
+</head>
+<body>
+
+  <div class="demo-controls">
+    <button class="play-btn" id="play-btn">
+      <span>▶</span><span id="play-label">播放 · 老板视角预演</span>
+    </button>
+    <div class="demo-state" id="state-text">就绪 · 用户在飞书文档写 PRD,准备发给老板</div>
+  </div>
+
+  <div class="browser-window">
+    <div class="window-chrome">
+      <div class="titlebar">
+        <div class="traffic-lights">
+          <span class="light red"></span><span class="light yellow"></span><span class="light green"></span>
+        </div>
+        <div class="tabs">
+          <div class="tab"><span class="favicon"></span>Q2 增长策略 PRD - 飞书文档</div>
+        </div>
+      </div>
+      <div class="toolbar">
+        <button class="toolbar-btn">‹</button><button class="toolbar-btn">›</button><button class="toolbar-btn">↻</button>
+        <div class="address-bar">larkoffice.com/docx/Doxc8KfV2W3kZ8N</div>
+        <button class="toolbar-btn">★</button>
+      </div>
+    </div>
+
+    <div class="browser-body">
+
+      <!-- Ghost cursor -->
+      <div class="ghost-cursor" id="cursor">
+        <svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+          <path d="M5 2 L19 14 L12 14 L15 22 L11 24 L8 16 L5 19 Z" fill="white" stroke="#333" stroke-width="1.5" stroke-linejoin="round"/>
+        </svg>
+      </div>
+
+      <!-- 飞书文档 -->
+      <div class="lark-doc">
+        <div class="lark-header">
+          <div class="lark-logo">飞</div>
+          <div class="doc-title-bar">Q2 增长策略 PRD · 最近编辑 2 分钟前</div>
+          <div class="doc-collaborators">
+            <div class="avatar me">我</div>
+            <div class="avatar zhang">张</div>
+            <div class="avatar li">李</div>
+          </div>
+        </div>
+
+        <div class="doc-content">
+          <div class="doc-h1">Q2 增长策略 PRD</div>
+          <div class="doc-meta">作者: 我 · 协作者: 张三、李四 · 收件人: 王总(产品 VP)</div>
+
+          <div class="doc-h2">一、背景与目标</div>
+          <p class="doc-p" data-anchor="p1">Q1 我们的 DAU 增长 18%,远低于行业平均 35%。<span class="selectable" id="sel1">通过用户调研发现,核心问题在于新用户首日留存只有 22%,而行业头部产品普遍在 45% 以上。</span></p>
+          <div class="boss-note" data-paragraph="p1">
+            <div class="boss-note-arrow"></div>
+            <div class="boss-note-head"><div class="avatar boss">王</div>王总可能问</div>
+            <div>"用户调研样本量多少?22% 这个数怎么算的?定义统一吗?"</div>
+          </div>
+
+          <div class="doc-h2">二、解决方案</div>
+          <p class="doc-p" data-anchor="p2"><span class="selectable" id="sel2">我们计划通过<strong>新手引导优化 + 智能推荐前置 + 邀请激励</strong>三个手段,在 Q2 末把首日留存提升到 38%,带动 DAU 增长 35%。</span></p>
+          <div class="boss-note" data-paragraph="p2">
+            <div class="boss-note-arrow"></div>
+            <div class="boss-note-head"><div class="avatar boss">王</div>王总可能挑刺</div>
+            <div>"38% 这个数从哪来的?是基于实验数据还是拍脑袋?三个手段哪个 ROI 最高?"</div>
+          </div>
+
+          <p class="doc-p" data-anchor="p3"><span class="selectable" id="sel3">资源需求: 4 个工程师 × 8 周 + 2 个设计师 × 4 周 + 数据团队支持。</span></p>
+          <div class="boss-note" data-paragraph="p3">
+            <div class="boss-note-arrow"></div>
+            <div class="boss-note-head"><div class="avatar boss">王</div>王总会比较</div>
+            <div>"Q1 张三做新手引导用了 6 周,你这个范围更大用 8 周合理。但要不要拆 phase 1/2 减小风险?"</div>
+          </div>
+
+          <div class="doc-h2">三、风险</div>
+          <p class="doc-p" data-anchor="p4">激励机制可能带来羊毛党,需要风控配合。新手引导改版可能影响老用户,需要 A/B 测试。</p>
+
+        </div>
+
+        <!-- Selection toolbar -->
+        <div class="selection-toolbar" id="sel-toolbar">
+          <button><span class="ob"></span> Copilot</button>
+          <button>✨ 润色</button>
+          <button class="highlight" id="boss-btn">👔 老板视角预演</button>
+          <button>🌐 翻译</button>
+        </div>
+      </div>
+
+      <!-- Sidebar -->
+      <aside class="sidebar">
+        <div class="status-bar">
+          <div class="status-task">
+            <div class="task-orb" id="task-orb"></div>
+            <div class="task-info">
+              <div class="task-label" id="task-label">协作中</div>
+              <div class="task-name">Q2 增长策略 PRD</div>
+            </div>
+          </div>
+          <div class="status-context">
+            <span class="ctx-pill"><span>👔</span><strong>王总</strong> · 收件人</span>
+            <span class="ctx-pill"><span>📄</span><strong>8</strong> 份历史 PRD</span>
+            <span class="ctx-pill"><span>💬</span><strong>14</strong> 次反馈</span>
+          </div>
+        </div>
+
+        <div class="canvas">
+          <div class="empty-hint" id="empty-hint">
+            ✨ 在文档里选中一段 → <strong>"老板视角预演"</strong><br>
+            Copilot 会模拟 <strong>王总</strong> 读到这段时会问什么 / 挑什么刺
+          </div>
+
+          <div class="card" id="card">
+            <div class="card-head">
+              <div class="card-icon">👔</div>
+              <div class="card-title">王总视角 · 预演结果</div>
+            </div>
+            <div class="card-query">基于 8 份你发给王总的 PRD + 14 次他的反馈</div>
+            <div class="card-body">
+              <div class="preview-list">
+                <div class="preview-item" id="prev-1">
+                  <div class="preview-item-num">1</div>
+                  <div>
+                    <div class="preview-item-text"><strong>样本量 / 数据来源</strong> — 王总最爱挑数据这一类</div>
+                    <div class="preview-item-target">→ 第一段 "用户调研发现"</div>
+                  </div>
+                </div>
+                <div class="preview-item" id="prev-2">
+                  <div class="preview-item-num">2</div>
+                  <div>
+                    <div class="preview-item-text"><strong>38% 这个目标怎么定的</strong> — 他喜欢追问目标的合理性</div>
+                    <div class="preview-item-target">→ 第二段 "解决方案"</div>
+                  </div>
+                </div>
+                <div class="preview-item" id="prev-3">
+                  <div class="preview-item-num">3</div>
+                  <div>
+                    <div class="preview-item-text"><strong>拆 phase 1/2 减小风险</strong> — 他过去 5 次反馈都提到分阶段</div>
+                    <div class="preview-item-target">→ 第三段 "资源需求"</div>
+                  </div>
+                </div>
+              </div>
+              <div class="preview-summary" id="prev-summary">
+                💡 <strong>建议改动</strong>:数据段加引用、目标段附实验依据、资源段拆 phase。如此修改后,王总通过概率 +60%。
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="input-zone">
+          <input placeholder="问 Copilot,或要它做什么..." />
+          <div class="input-zone-meta">
+            <span>Siku · doubao-pro</span>
+            <span>本次 ¥0.014</span>
+          </div>
+        </div>
+      </aside>
+
+    </div>
+  </div>
+
+  <script>
+    const $ = id => document.getElementById(id);
+    const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+    const playBtn = $('play-btn'), playLabel = $('play-label'), stateText = $('state-text');
+    const cursor = $('cursor');
+    const browserBody = document.querySelector('.browser-body');
+
+    function setState(html) { stateText.innerHTML = html; }
+
+    function moveCursorTo(el, ox = 6, oy = 6) {
+      const b = browserBody.getBoundingClientRect();
+      const r = el.getBoundingClientRect();
+      cursor.classList.add('show');
+      cursor.style.left = (r.left - b.left + ox) + 'px';
+      cursor.style.top = (r.top - b.top + oy) + 'px';
+    }
+    function ripple(el) {
+      const b = browserBody.getBoundingClientRect();
+      const r = el.getBoundingClientRect();
+      const rip = document.createElement('div');
+      rip.className = 'click-ripple';
+      rip.style.left = (r.left + r.width/2 - b.left) + 'px';
+      rip.style.top = (r.top + r.height/2 - b.top) + 'px';
+      browserBody.appendChild(rip);
+      setTimeout(() => rip.remove(), 800);
+    }
+
+    function reset() {
+      $('card').classList.remove('show');
+      ['prev-1','prev-2','prev-3'].forEach(id => $(id).classList.remove('show'));
+      $('prev-summary').classList.remove('show');
+      document.querySelectorAll('.boss-note').forEach(n => n.classList.remove('show'));
+      document.querySelectorAll('.doc-p').forEach(p => p.classList.remove('linked'));
+      document.querySelectorAll('.selectable').forEach(s => s.classList.remove('selected'));
+      $('sel-toolbar').classList.remove('show');
+      $('empty-hint').classList.remove('hide');
+      $('task-orb').classList.remove('thinking');
+      $('task-label').textContent = '协作中';
+      cursor.classList.remove('show');
+    }
+
+    async function runDemo() {
+      playBtn.disabled = true; playLabel.textContent = '播放中...';
+      reset();
+      await sleep(500);
+
+      // Phase 1: 用户选中第一段
+      setState('<span class="phase-tag">①</span>用户选中"解决方案"那段');
+      const sel = $('sel2');
+      moveCursorTo(sel, 40, 12);
+      await sleep(700);
+      sel.classList.add('selected');
+      await sleep(400);
+
+      // Phase 2: 浮出 selection toolbar
+      setState('<span class="phase-tag">②</span>选中工具栏浮出 · 点 "老板视角预演"');
+      const toolbar = $('sel-toolbar');
+      const selRect = sel.getBoundingClientRect();
+      const docRect = document.querySelector('.lark-doc').getBoundingClientRect();
+      toolbar.style.left = (selRect.left - docRect.left) + 'px';
+      toolbar.style.top = (selRect.top - docRect.top - 44) + 'px';
+      toolbar.classList.add('show');
+      await sleep(600);
+
+      const bossBtn = $('boss-btn');
+      moveCursorTo(bossBtn, 60, 14);
+      await sleep(700);
+      ripple(bossBtn);
+      await sleep(300);
+      toolbar.classList.remove('show');
+      cursor.classList.remove('show');
+      sel.classList.remove('selected');
+
+      // Phase 3: Copilot thinking
+      setState('<span class="phase-tag">③</span>Copilot 调取 8 份历史 PRD + 14 次王总反馈');
+      $('task-orb').classList.add('thinking');
+      $('task-label').textContent = '召唤历史反馈中';
+      await sleep(1200);
+
+      // Phase 4: Card 出现
+      setState('<span class="phase-tag">④</span>预演卡片在 Canvas 顶部生成');
+      $('empty-hint').classList.add('hide');
+      $('card').classList.add('show');
+      await sleep(600);
+
+      // Phase 5: 一条条 hint 出现 + 主页面对应段落浮出批注
+      setState('<span class="phase-tag">⑤</span>三处可能挑刺的位置 · 在原文上直接浮批注');
+      const previews = ['prev-1','prev-2','prev-3'];
+      const paragraphs = ['p1','p2','p3'];
+      const notes = document.querySelectorAll('.boss-note');
+
+      for (let i = 0; i < previews.length; i++) {
+        $(previews[i]).classList.add('show');
+        await sleep(400);
+        // 文档段落 highlight
+        const p = document.querySelector(`[data-anchor="${paragraphs[i]}"]`);
+        p.classList.add('linked');
+        // 浮出批注
+        const note = document.querySelector(`.boss-note[data-paragraph="${paragraphs[i]}"]`);
+        note.classList.add('show');
+        await sleep(800);
+      }
+
+      await sleep(400);
+      $('prev-summary').classList.add('show');
+      $('task-orb').classList.remove('thinking');
+      $('task-label').textContent = '预演完成';
+
+      setState('<span class="phase-tag">✓</span>发送前你能看到老板可能挑的每一处 · 一次预演,信心 +60%');
+
+      playLabel.textContent = '↺ 重播';
+      playBtn.disabled = false;
+    }
+
+    playBtn.addEventListener('click', runDemo);
+    reset();
+  </script>
+</body>
+</html>

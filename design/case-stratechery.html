@@ -1,0 +1,711 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <title>Case · Stratechery — 拉 5 个声音</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg-desktop: linear-gradient(135deg, #d4dff0 0%, #ead5dd 50%, #d0e1d6 100%);
+      --bg-window-solid: #ffffff;
+      --bg-toolbar: rgba(245, 246, 248, 0.85);
+      --bg-sidebar: rgba(250, 250, 253, 0.88);
+      --text-primary: #1d1d1f;
+      --text-secondary: #6e6e73;
+      --text-tertiary: #a1a1a6;
+      --copilot-grad: linear-gradient(135deg, #7c3aed, #ec4899);
+      --copilot-purple: #7c3aed;
+      --copilot-glow: rgba(124, 58, 237, 0.35);
+      --stratechery: #c00;
+      --shadow-window: 0 30px 80px rgba(0,0,0,0.25);
+      --shadow-card: 0 2px 8px rgba(0,0,0,0.04), 0 0 0 0.5px rgba(0,0,0,0.06);
+    }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", sans-serif;
+      background: var(--bg-desktop);
+      min-height: 100vh;
+      padding: 24px;
+      color: var(--text-primary);
+      display: flex; flex-direction: column; align-items: center; gap: 14px;
+    }
+    .demo-controls { display: flex; gap: 10px; align-items: center; }
+    .play-btn {
+      display: flex; align-items: center; gap: 8px;
+      border: none; background: var(--copilot-grad); color: white;
+      padding: 10px 22px; border-radius: 999px;
+      font-size: 14px; font-weight: 600; cursor: pointer;
+      box-shadow: 0 6px 20px var(--copilot-glow);
+      font-family: inherit;
+    }
+    .play-btn:disabled { opacity: 0.5; }
+    .demo-state {
+      font-size: 12px; color: var(--text-secondary);
+      min-width: 380px; text-align: center;
+    }
+    .phase-tag {
+      display: inline-block; background: var(--copilot-grad); color: white;
+      padding: 2px 8px; border-radius: 999px;
+      font-size: 10px; font-weight: 700; margin-right: 6px;
+    }
+    .browser-window {
+      width: 1320px; max-width: 100%; height: 820px;
+      background: var(--bg-window-solid); border-radius: 12px;
+      overflow: hidden; box-shadow: var(--shadow-window);
+      display: flex; flex-direction: column;
+    }
+    .window-chrome { background: var(--bg-toolbar); border-bottom: 0.5px solid rgba(0,0,0,0.1); }
+    .titlebar { display: flex; align-items: center; padding: 10px 14px 4px; gap: 14px; }
+    .traffic-lights { display: flex; gap: 8px; }
+    .light { width: 12px; height: 12px; border-radius: 50%; }
+    .light.red { background: #ff5f57; } .light.yellow { background: #febc2e; } .light.green { background: #28c840; }
+    .tabs { display: flex; flex: 1; gap: 2px; }
+    .tab {
+      padding: 6px 12px; border-radius: 8px; font-size: 12px;
+      background: white; color: var(--text-primary);
+      box-shadow: 0 1px 3px rgba(0,0,0,0.08);
+      display: flex; align-items: center; gap: 6px;
+    }
+    .tab .favicon { width: 12px; height: 12px; border-radius: 3px; background: var(--stratechery); }
+    .toolbar { display: flex; align-items: center; gap: 6px; padding: 6px 14px 10px; }
+    .toolbar-btn { border: none; background: transparent; width: 28px; height: 28px; border-radius: 6px; font-size: 13px; color: var(--text-secondary); cursor: pointer; font-family: inherit; }
+    .address-bar { flex: 1; background: rgba(255,255,255,0.7); padding: 6px 14px; border-radius: 8px; font-size: 12px; color: var(--text-secondary); }
+    .browser-body { flex: 1; display: flex; position: relative; overflow: hidden; }
+
+    /* Stratechery 风格 */
+    .stratechery-page {
+      flex: 1;
+      overflow-y: auto;
+      background: #fafafa;
+      padding: 24px 60px;
+    }
+    .strat-header {
+      max-width: 720px;
+      margin: 0 auto 32px;
+      padding-bottom: 18px;
+      border-bottom: 1px solid #eee;
+    }
+    .strat-brand {
+      font-family: "Georgia", serif;
+      font-size: 22px;
+      font-weight: 700;
+      color: var(--stratechery);
+      margin-bottom: 6px;
+    }
+    .strat-tagline {
+      font-size: 12px;
+      color: var(--text-tertiary);
+    }
+    .strat-article {
+      max-width: 720px;
+      margin: 0 auto;
+    }
+    .strat-meta {
+      font-size: 12px;
+      color: var(--text-tertiary);
+      margin-bottom: 14px;
+      display: flex;
+      gap: 14px;
+      align-items: center;
+    }
+    .strat-author-avatar {
+      width: 32px; height: 32px; border-radius: 50%;
+      background: linear-gradient(135deg, #c00, #800);
+      color: white;
+      display: flex; align-items: center; justify-content: center;
+      font-weight: 700; font-size: 13px;
+    }
+    .strat-title {
+      font-family: "Georgia", serif;
+      font-size: 32px;
+      line-height: 1.25;
+      font-weight: 700;
+      margin-bottom: 14px;
+      letter-spacing: -0.01em;
+    }
+    .strat-body p {
+      font-family: "Georgia", serif;
+      font-size: 15px;
+      line-height: 1.85;
+      color: #333;
+      margin-bottom: 16px;
+    }
+    .strat-body .selectable {
+      cursor: text;
+      position: relative;
+    }
+    .strat-body .selectable.selected {
+      background: rgba(0,122,255,0.18);
+      box-shadow: 0 0 0 0.5px rgba(0,122,255,0.4);
+    }
+
+    /* Selection toolbar */
+    .selection-toolbar {
+      position: absolute;
+      background: rgba(20,20,24,0.95);
+      backdrop-filter: blur(20px);
+      padding: 4px;
+      border-radius: 10px;
+      display: none;
+      gap: 1px;
+      box-shadow: 0 8px 30px rgba(0,0,0,0.25);
+      z-index: 90;
+    }
+    .selection-toolbar.show { display: flex; }
+    .selection-toolbar button {
+      border: none; background: transparent; color: white;
+      padding: 6px 10px; border-radius: 6px;
+      font-size: 12px; cursor: pointer; font-family: inherit;
+      display: flex; align-items: center; gap: 4px;
+    }
+    .selection-toolbar button.highlight {
+      background: var(--copilot-grad);
+      animation: stHighlight 0.6s ease;
+    }
+    @keyframes stHighlight {
+      0%,100% { transform: scale(1); }
+      50% { transform: scale(1.08); }
+    }
+    .selection-toolbar .ob {
+      width: 10px; height: 10px; border-radius: 50%; background: var(--copilot-grad);
+    }
+
+    /* SIDEBAR */
+    .sidebar {
+      width: 420px;
+      background: var(--bg-sidebar);
+      backdrop-filter: blur(40px) saturate(180%);
+      -webkit-backdrop-filter: blur(40px) saturate(180%);
+      border-left: 0.5px solid rgba(0,0,0,0.1);
+      display: flex; flex-direction: column;
+      flex-shrink: 0;
+    }
+    .status-bar {
+      padding: 12px 14px;
+      border-bottom: 0.5px solid rgba(0,0,0,0.06);
+      background: linear-gradient(180deg, rgba(124,58,237,0.04), transparent);
+    }
+    .status-task {
+      display: flex; align-items: center; gap: 8px;
+      margin-bottom: 8px;
+    }
+    .task-orb {
+      width: 18px; height: 18px; border-radius: 50%;
+      background: var(--copilot-grad);
+      box-shadow: 0 0 10px var(--copilot-glow);
+      animation: orbBreath 3.5s ease infinite;
+    }
+    .task-orb.thinking { animation: orbThink 1s ease infinite; }
+    @keyframes orbBreath { 0%,100% { box-shadow: 0 0 8px var(--copilot-glow); } 50% { box-shadow: 0 0 14px var(--copilot-glow); } }
+    @keyframes orbThink { 0%,100% { transform: scale(1); } 50% { transform: scale(1.2); box-shadow: 0 0 20px var(--copilot-glow); } }
+    .task-info { flex: 1; }
+    .task-label { font-size: 10px; color: var(--text-tertiary); font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; }
+    .task-name { font-size: 13.5px; font-weight: 700; line-height: 1.3; }
+    .status-context { display: flex; gap: 6px; flex-wrap: wrap; }
+    .ctx-pill {
+      display: inline-flex; align-items: center; gap: 5px;
+      padding: 3px 9px; background: white; border-radius: 999px;
+      font-size: 10.5px; color: var(--text-secondary);
+      border: 0.5px solid rgba(0,0,0,0.06);
+    }
+    .ctx-pill strong { color: var(--text-primary); font-weight: 600; }
+
+    .canvas { flex: 1; overflow-y: auto; padding: 14px; display: flex; flex-direction: column; gap: 12px; }
+    .empty-hint {
+      padding: 24px 14px;
+      background: linear-gradient(135deg, rgba(124,58,237,0.04), rgba(236,72,153,0.02));
+      border: 0.5px dashed rgba(124,58,237,0.2);
+      border-radius: 12px;
+      font-size: 11.5px; color: var(--text-secondary);
+      line-height: 1.6; text-align: center;
+    }
+    .empty-hint.hide { display: none; }
+    .empty-hint strong { color: var(--copilot-purple); }
+
+    .card {
+      background: white;
+      border-radius: 14px;
+      box-shadow: var(--shadow-card);
+      overflow: hidden;
+      opacity: 0;
+      transform: translateY(-12px);
+      max-height: 0;
+      transition: opacity 0.5s, transform 0.5s, max-height 0.5s;
+    }
+    .card.show { opacity: 1; transform: translateY(0); max-height: 800px; }
+    .card-head { display: flex; align-items: center; gap: 8px; padding: 10px 12px 6px; }
+    .card-icon {
+      width: 22px; height: 22px; border-radius: 6px;
+      background: var(--copilot-grad);
+      color: white; font-size: 12px;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .card-title { flex: 1; font-size: 12.5px; font-weight: 700; }
+    .card-query {
+      padding: 0 12px 8px;
+      font-size: 10.5px; color: var(--text-tertiary); font-style: italic;
+    }
+    .card-query::before { content: "↳ "; opacity: 0.7; }
+    .card-body { padding: 0 12px 14px; }
+
+    /* 五个声音 — 头像 + 立场 */
+    .voices-stage {
+      position: relative;
+      padding: 8px 0 4px;
+    }
+    .voices-row {
+      display: flex;
+      justify-content: space-around;
+      align-items: center;
+      gap: 6px;
+    }
+    .voice-avatar {
+      width: 44px; height: 44px;
+      border-radius: 50%;
+      display: flex; align-items: center; justify-content: center;
+      color: white; font-weight: 700; font-size: 14px;
+      border: 2.5px solid white;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+      position: relative;
+      opacity: 0;
+      transform: translateY(-20px) scale(0.5);
+      transition: opacity 0.4s, transform 0.5s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+    .voice-avatar.show {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
+    .voice-name {
+      position: absolute;
+      bottom: -18px;
+      left: 50%;
+      transform: translateX(-50%);
+      font-size: 9.5px;
+      color: var(--text-secondary);
+      font-weight: 600;
+      white-space: nowrap;
+    }
+
+    /* Position matrix */
+    .matrix-zone {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 1.4 / 1;
+      margin-top: 32px;
+      padding: 14px;
+      background: rgba(0,0,0,0.02);
+      border-radius: 10px;
+      opacity: 0;
+      transition: opacity 0.5s;
+    }
+    .matrix-zone.show { opacity: 1; }
+    .matrix-bg {
+      position: absolute;
+      inset: 14px;
+      border: 1px dashed rgba(0,0,0,0.15);
+    }
+    .matrix-axis-x, .matrix-axis-y {
+      position: absolute;
+      background: rgba(0,0,0,0.2);
+    }
+    .matrix-axis-x {
+      left: 14px; right: 14px;
+      top: 50%; height: 1px;
+    }
+    .matrix-axis-y {
+      top: 14px; bottom: 14px;
+      left: 50%; width: 1px;
+    }
+    .matrix-label {
+      position: absolute;
+      font-size: 9px;
+      color: var(--text-secondary);
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+    .matrix-label.right { right: 10px; top: 50%; transform: translateY(-50%) translateX(2px); }
+    .matrix-label.left { left: 10px; top: 50%; transform: translateY(-50%) translateX(-2px); }
+    .matrix-label.top { top: 4px; left: 50%; transform: translateX(-50%); }
+    .matrix-label.bottom { bottom: 4px; left: 50%; transform: translateX(-50%); }
+
+    /* Avatar positioned in matrix */
+    .matrix-avatar {
+      position: absolute;
+      width: 34px; height: 34px;
+      border-radius: 50%;
+      display: flex; align-items: center; justify-content: center;
+      color: white; font-weight: 700; font-size: 11px;
+      border: 2px solid white;
+      box-shadow: 0 3px 10px rgba(0,0,0,0.2);
+      transform: translate(-50%, -50%);
+      opacity: 0;
+      transition: opacity 0.5s, top 0.7s cubic-bezier(0.34, 1.56, 0.64, 1), left 0.7s cubic-bezier(0.34, 1.56, 0.64, 1);
+      cursor: pointer;
+    }
+    .matrix-avatar.show { opacity: 1; }
+    .matrix-avatar:hover {
+      transform: translate(-50%, -50%) scale(1.15);
+      z-index: 10;
+    }
+    .matrix-avatar .v-label {
+      position: absolute;
+      bottom: -18px;
+      left: 50%;
+      transform: translateX(-50%);
+      font-size: 9px;
+      color: var(--text-primary);
+      background: white;
+      padding: 1px 5px;
+      border-radius: 3px;
+      white-space: nowrap;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+    }
+
+    /* Voice colors */
+    .v-gruber { background: linear-gradient(135deg, #2c2c2e, #4a4a4c); }
+    .v-siegler { background: linear-gradient(135deg, #f59e0b, #d97706); }
+    .v-marques { background: linear-gradient(135deg, #ef4444, #b91c1c); }
+    .v-evans { background: linear-gradient(135deg, #06b6d4, #0891b2); }
+    .v-newton { background: linear-gradient(135deg, #8b5cf6, #6d28d9); }
+    .v-ben { background: linear-gradient(135deg, #c00, #800); }
+
+    .voice-detail {
+      margin-top: 30px;
+      padding: 10px;
+      background: rgba(0,0,0,0.03);
+      border-radius: 8px;
+      font-size: 11.5px;
+      color: var(--text-secondary);
+      line-height: 1.55;
+      opacity: 0;
+      transition: opacity 0.4s;
+    }
+    .voice-detail.show { opacity: 1; }
+    .voice-detail strong { color: var(--text-primary); }
+
+    .summary-banner {
+      margin-top: 10px;
+      padding: 10px 12px;
+      background: linear-gradient(135deg, rgba(124,58,237,0.08), rgba(236,72,153,0.04));
+      border-radius: 8px;
+      font-size: 12px;
+      line-height: 1.55;
+      color: var(--text-primary);
+      opacity: 0;
+      transition: opacity 0.4s;
+    }
+    .summary-banner.show { opacity: 1; }
+    .summary-banner strong { color: var(--copilot-purple); }
+
+    .input-zone {
+      border-top: 0.5px solid rgba(0,0,0,0.06);
+      padding: 10px 14px 12px;
+      background: rgba(255, 255, 255, 0.6);
+    }
+    .input-zone input {
+      width: 100%; border: none;
+      background: rgba(0,0,0,0.04);
+      padding: 10px 12px; border-radius: 10px;
+      font-size: 13px; outline: none;
+      font-family: inherit;
+    }
+    .input-zone-meta {
+      display: flex; justify-content: space-between;
+      font-size: 10px; color: var(--text-tertiary);
+      margin-top: 6px;
+    }
+
+    /* Ghost cursor */
+    .ghost-cursor {
+      position: absolute;
+      width: 18px; height: 18px;
+      pointer-events: none;
+      z-index: 1000;
+      transition: top 0.7s cubic-bezier(0.4,0,0.2,1), left 0.7s cubic-bezier(0.4,0,0.2,1), opacity 0.2s;
+      opacity: 0;
+    }
+    .ghost-cursor.show { opacity: 1; }
+    .ghost-cursor svg { width: 100%; height: 100%; filter: drop-shadow(0 2px 4px rgba(0,0,0,0.3)); }
+    .click-ripple {
+      position: absolute; width: 6px; height: 6px; border-radius: 50%;
+      border: 2px solid var(--copilot-purple);
+      pointer-events: none; z-index: 999;
+      animation: ripple 0.7s ease-out;
+      transform: translate(-50%, -50%);
+    }
+    @keyframes ripple { from { width: 6px; height: 6px; opacity: 1; } to { width: 50px; height: 50px; opacity: 0; } }
+  </style>
+</head>
+<body>
+
+  <div class="demo-controls">
+    <button class="play-btn" id="play-btn">
+      <span>▶</span><span id="play-label">播放 · 拉 5 个声音</span>
+    </button>
+    <div class="demo-state" id="state-text">就绪 · 用户在读 Ben Thompson 评论 OpenAI vs Anthropic</div>
+  </div>
+
+  <div class="browser-window">
+    <div class="window-chrome">
+      <div class="titlebar">
+        <div class="traffic-lights">
+          <span class="light red"></span><span class="light yellow"></span><span class="light green"></span>
+        </div>
+        <div class="tabs">
+          <div class="tab"><span class="favicon"></span>OpenAI vs Anthropic - Stratechery</div>
+        </div>
+      </div>
+      <div class="toolbar">
+        <button class="toolbar-btn">‹</button><button class="toolbar-btn">›</button><button class="toolbar-btn">↻</button>
+        <div class="address-bar">stratechery.com/2025/openai-anthropic-divergence/</div>
+        <button class="toolbar-btn">★</button>
+      </div>
+    </div>
+
+    <div class="browser-body">
+
+      <!-- Ghost cursor -->
+      <div class="ghost-cursor" id="cursor">
+        <svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+          <path d="M5 2 L19 14 L12 14 L15 22 L11 24 L8 16 L5 19 Z" fill="white" stroke="#333" stroke-width="1.5" stroke-linejoin="round"/>
+        </svg>
+      </div>
+
+      <div class="stratechery-page">
+        <div class="strat-header">
+          <div class="strat-brand">Stratechery</div>
+          <div class="strat-tagline">by Ben Thompson · The strategy and business side of technology</div>
+        </div>
+
+        <div class="strat-article">
+          <div class="strat-meta">
+            <div class="strat-author-avatar">B</div>
+            <div>
+              <div style="color: var(--text-primary); font-weight: 600;">Ben Thompson</div>
+              <div>May 26, 2025 · 14 min read</div>
+            </div>
+          </div>
+          <h1 class="strat-title">The OpenAI-Anthropic Divergence</h1>
+          <div class="strat-body">
+            <p>The strategic gap between OpenAI and Anthropic has widened considerably this year. <span class="selectable" id="sel1">OpenAI has doubled down on consumer products with ChatGPT, while Anthropic remains laser-focused on the API and enterprise business — and this divergence reveals fundamentally different bets about where value will accrue in the AI value chain.</span></p>
+            <p>What's particularly interesting is how aggregation theory applies here. OpenAI is pursuing a classic aggregator playbook: capture the user relationship, then squeeze suppliers. Anthropic is taking the opposite bet — that the AI model itself remains the bottleneck, and that B2B distribution will create stickier value than consumer affinity.</p>
+            <p>The next 18 months will determine which thesis wins. My read is that <span class="selectable">OpenAI's consumer scale gives them a near-insurmountable distribution advantage, but Anthropic's discipline on enterprise quality could create a durable second position</span> — much like how the Apple-Microsoft dynamic eventually resolved into two distinct, sustainable franchises.</p>
+          </div>
+        </div>
+
+        <!-- Selection toolbar -->
+        <div class="selection-toolbar" id="sel-toolbar">
+          <button><span class="ob"></span> Copilot</button>
+          <button>📝 笔记</button>
+          <button class="highlight" id="voices-btn">🎙 拉 5 个声音</button>
+          <button>🌐 翻译</button>
+        </div>
+      </div>
+
+      <aside class="sidebar">
+        <div class="status-bar">
+          <div class="status-task">
+            <div class="task-orb" id="task-orb"></div>
+            <div class="task-info">
+              <div class="task-label" id="task-label">阅读 Ben Thompson</div>
+              <div class="task-name">OpenAI-Anthropic Divergence</div>
+            </div>
+          </div>
+          <div class="status-context">
+            <span class="ctx-pill"><span>📚</span>Ben 历史 <strong>1284</strong> 篇</span>
+            <span class="ctx-pill"><span>👥</span>同主题作者 <strong>5</strong></span>
+          </div>
+        </div>
+
+        <div class="canvas">
+          <div class="empty-hint" id="empty-hint">
+            ✨ 在文章中选中一段 → <strong>"拉 5 个声音"</strong><br>
+            Copilot 召集 <strong>Gruber / Siegler / Marques / Ben Evans / Newton</strong> 对这个主题的近期文章
+          </div>
+
+          <div class="card" id="card">
+            <div class="card-head">
+              <div class="card-icon">🎙</div>
+              <div class="card-title">5 个声音 · OpenAI vs Anthropic 立场矩阵</div>
+            </div>
+            <div class="card-query">召集 5 位科技评论家 + 1 篇当前文章</div>
+            <div class="card-body">
+
+              <div class="voices-stage">
+                <div class="voices-row">
+                  <div class="voice-avatar v-gruber" id="va-gruber">G<span class="voice-name">Gruber</span></div>
+                  <div class="voice-avatar v-siegler" id="va-siegler">MG<span class="voice-name">Siegler</span></div>
+                  <div class="voice-avatar v-marques" id="va-marques">MB<span class="voice-name">Marques</span></div>
+                  <div class="voice-avatar v-evans" id="va-evans">BE<span class="voice-name">Ben Evans</span></div>
+                  <div class="voice-avatar v-newton" id="va-newton">CN<span class="voice-name">Newton</span></div>
+                </div>
+              </div>
+
+              <div class="matrix-zone" id="matrix">
+                <div class="matrix-bg"></div>
+                <div class="matrix-axis-x"></div>
+                <div class="matrix-axis-y"></div>
+                <div class="matrix-label top">看好 Anthropic</div>
+                <div class="matrix-label bottom">不看好 Anthropic</div>
+                <div class="matrix-label left">不看好 OpenAI</div>
+                <div class="matrix-label right">看好 OpenAI</div>
+
+                <!-- 5 个声音 + Ben 自己 = 6 个 -->
+                <div class="matrix-avatar v-gruber" id="ma-gruber" style="left: 30%; top: 35%;">G<span class="v-label">Gruber</span></div>
+                <div class="matrix-avatar v-siegler" id="ma-siegler" style="left: 75%; top: 25%;">MG<span class="v-label">Siegler</span></div>
+                <div class="matrix-avatar v-marques" id="ma-marques" style="left: 65%; top: 60%;">MB<span class="v-label">Marques</span></div>
+                <div class="matrix-avatar v-evans" id="ma-evans" style="left: 25%; top: 70%;">BE<span class="v-label">Evans</span></div>
+                <div class="matrix-avatar v-newton" id="ma-newton" style="left: 50%; top: 20%;">CN<span class="v-label">Newton</span></div>
+                <div class="matrix-avatar v-ben" id="ma-ben" style="left: 70%; top: 35%;">B<span class="v-label">Ben (本文)</span></div>
+              </div>
+
+              <div class="voice-detail" id="voice-detail">
+                <strong>主流共识</strong>:都看好 OpenAI(右半区 4 人),Anthropic 分歧大。<br>
+                <strong>异见</strong>:Evans 是唯一<strong>双看衰</strong>派,认为模型趋同 → 都没壁垒。<br>
+                <strong>Newton</strong> 最看好 Anthropic — 他长期关注 AI 安全话题。
+              </div>
+
+              <div class="summary-banner" id="summary">
+                💡 <strong>给你的判断辅助</strong>:5 人中 <strong>4 人和 Ben 一致看好 OpenAI</strong>,共识强。但 Ben Evans 的"双看衰"值得严肃对待 — 他过去 2 年关于 LLM 商业化的预测准确率最高。
+              </div>
+
+            </div>
+          </div>
+        </div>
+
+        <div class="input-zone">
+          <input placeholder="问 Copilot · 或选段拉更多声音..." />
+          <div class="input-zone-meta">
+            <span>Siku · doubao-pro</span>
+            <span>本次 ¥0.024</span>
+          </div>
+        </div>
+      </aside>
+
+    </div>
+  </div>
+
+  <script>
+    const $ = id => document.getElementById(id);
+    const sleep = ms => new Promise(r => setTimeout(r, ms));
+    const playBtn = $('play-btn'), playLabel = $('play-label'), stateText = $('state-text');
+    const cursor = $('cursor');
+    const browserBody = document.querySelector('.browser-body');
+
+    function setState(html) { stateText.innerHTML = html; }
+    function moveCursorTo(el, ox = 6, oy = 6) {
+      const b = browserBody.getBoundingClientRect();
+      const r = el.getBoundingClientRect();
+      cursor.classList.add('show');
+      cursor.style.left = (r.left - b.left + ox) + 'px';
+      cursor.style.top = (r.top - b.top + oy) + 'px';
+    }
+    function ripple(el) {
+      const b = browserBody.getBoundingClientRect();
+      const r = el.getBoundingClientRect();
+      const rip = document.createElement('div');
+      rip.className = 'click-ripple';
+      rip.style.left = (r.left + r.width/2 - b.left) + 'px';
+      rip.style.top = (r.top + r.height/2 - b.top) + 'px';
+      browserBody.appendChild(rip);
+      setTimeout(() => rip.remove(), 800);
+    }
+
+    function reset() {
+      $('card').classList.remove('show');
+      ['va-gruber','va-siegler','va-marques','va-evans','va-newton'].forEach(id => $(id).classList.remove('show'));
+      ['ma-gruber','ma-siegler','ma-marques','ma-evans','ma-newton','ma-ben'].forEach(id => $(id).classList.remove('show'));
+      $('matrix').classList.remove('show');
+      $('voice-detail').classList.remove('show');
+      $('summary').classList.remove('show');
+      $('empty-hint').classList.remove('hide');
+      $('sel-toolbar').classList.remove('show');
+      document.querySelectorAll('.selectable').forEach(s => s.classList.remove('selected'));
+      $('task-orb').classList.remove('thinking');
+      $('task-label').textContent = '阅读 Ben Thompson';
+      cursor.classList.remove('show');
+    }
+
+    async function runDemo() {
+      playBtn.disabled = true; playLabel.textContent = '播放中...';
+      reset();
+      await sleep(500);
+
+      // Phase 1: 选中开头段落
+      setState('<span class="phase-tag">①</span>用户选中 Ben 的核心论断');
+      const sel = $('sel1');
+      moveCursorTo(sel, 100, 12);
+      await sleep(700);
+      sel.classList.add('selected');
+      await sleep(500);
+
+      // Phase 2: Selection toolbar
+      setState('<span class="phase-tag">②</span>选中工具栏浮出 · 点 "拉 5 个声音"');
+      const toolbar = $('sel-toolbar');
+      const selRect = sel.getBoundingClientRect();
+      const pageRect = document.querySelector('.stratechery-page').getBoundingClientRect();
+      toolbar.style.left = (selRect.left - pageRect.left) + 'px';
+      toolbar.style.top = (selRect.top - pageRect.top - 44) + 'px';
+      toolbar.classList.add('show');
+      await sleep(600);
+
+      const voicesBtn = $('voices-btn');
+      moveCursorTo(voicesBtn, 60, 14);
+      await sleep(700);
+      ripple(voicesBtn);
+      await sleep(300);
+      toolbar.classList.remove('show');
+      cursor.classList.remove('show');
+      sel.classList.remove('selected');
+
+      // Phase 3: Copilot thinking
+      setState('<span class="phase-tag">③</span>Copilot 召集 5 位评论家近期 OpenAI 相关文章');
+      $('task-orb').classList.add('thinking');
+      $('task-label').textContent = '召集声音中';
+      await sleep(1200);
+
+      // Phase 4: 卡片出现 + 头像一个一个跳出
+      setState('<span class="phase-tag">④</span>5 个头像从顶部依次"登场"');
+      $('empty-hint').classList.add('hide');
+      $('card').classList.add('show');
+      await sleep(500);
+
+      const voices = ['va-gruber','va-siegler','va-marques','va-evans','va-newton'];
+      for (const id of voices) {
+        $(id).classList.add('show');
+        await sleep(220);
+      }
+      await sleep(600);
+
+      // Phase 5: 矩阵出现,头像滑入位置
+      setState('<span class="phase-tag">⑤</span>5 个声音按立场<strong>自动落位到 2D 矩阵</strong>');
+      $('matrix').classList.add('show');
+      await sleep(500);
+
+      const matrixAvs = ['ma-gruber','ma-siegler','ma-marques','ma-evans','ma-newton','ma-ben'];
+      for (const id of matrixAvs) {
+        $(id).classList.add('show');
+        await sleep(280);
+      }
+      await sleep(500);
+
+      // Phase 6: 文字总结
+      setState('<span class="phase-tag">⑥</span>给出共识 / 异见 / 谁最值得听');
+      $('voice-detail').classList.add('show');
+      await sleep(800);
+      $('summary').classList.add('show');
+      $('task-orb').classList.remove('thinking');
+      $('task-label').textContent = '已召集 5 个声音';
+
+      await sleep(1500);
+      setState('<span class="phase-tag">✓</span>读 Ben 但不困于 Ben · 一次性看到这个主题的全光谱观点');
+
+      playLabel.textContent = '↺ 重播';
+      playBtn.disabled = false;
+    }
+
+    playBtn.addEventListener('click', runDemo);
+    reset();
+  </script>
+</body>
+</html>

@@ -89,6 +89,10 @@ final class BrowserWindowController: NSWindowController, NSToolbarDelegate {
             return self.handleKeyDown(event)
         }
         wireNewtabMutations()
+        // Best-effort passive weather refresh on launch — won't prompt for
+        // location if it's not already authorized. First-time auth flow
+        // runs through the chip click → /weather/refresh → forceRefresh.
+        Task { await WeatherStore.shared.passiveRefreshIfAuthorized() }
     }
 
     required init?(coder: NSCoder) { nil }
@@ -115,6 +119,19 @@ final class BrowserWindowController: NSWindowController, NSToolbarDelegate {
                 // Find current is_read and flip
                 let current = store.all().first(where: { $0.url == url })?.isRead ?? false
                 store.setRead(url: url, !current)
+            }
+        }
+        // Weather chip clicked / first-load on newtab → force fetch.
+        // WeatherStore writes the snapshot to disk on success, frontend
+        // re-fetches /weather.json after a short delay (see weather JS).
+        nc.addObserver(forName: .init("NBRefreshWeather"), object: nil, queue: .main) { _ in
+            // queue: .main delivers on the main thread, but the closure is
+            // typed as a plain `@Sendable () -> Void`, not @MainActor — so
+            // jump into a MainActor Task explicitly. (Other observers in
+            // this method use MainActor.assumeIsolated for sync work; we
+            // can't, because forceRefresh() is async.)
+            Task { @MainActor in
+                await WeatherStore.shared.forceRefresh()
             }
         }
     }
@@ -727,10 +744,29 @@ final class BrowserWindowController: NSWindowController, NSToolbarDelegate {
 
     /// Called by AppDelegate.application(_:open:) when the system or another
     /// app hands us a URL (e.g. user clicked a link in Mail with us set as
-    /// default browser). Opens in a new tab, collapsed since there's already
-    /// a URL loading.
+    /// default browser).
+    ///
+    /// Two flows to handle:
+    ///   • Cold launch: `applicationDidFinishLaunching` just spawned a fresh
+    ///     newtab, and now AppKit calls us with the external URL. Without
+    ///     special-casing this we end up with TWO tabs — the empty newtab
+    ///     and the real URL. Reuse the newtab in that case so users see
+    ///     only the page they actually clicked.
+    ///   • Warm app: append a new collapsed tab; don't disturb whatever
+    ///     the user is doing in the current tab.
     func openExternalURL(_ url: String) {
-        tabManager.createTab(url: url, expanded: false)
+        let active = tabManager.activeTab
+        let isFreshNewtab = tabManager.tabs.count == 1
+            && active.state.displayURL.hasPrefix("app://newtab")
+            && !active.state.isLoading
+        if isFreshNewtab {
+            active.browserHost.load(url)
+            // Collapse the address bar so the loading URL replaces the
+            // expanded "输入网址或开始搜索" bar — matches the post-load UX.
+            tabManager.setAddressExpanded(false, for: active.id)
+        } else {
+            tabManager.createTab(url: url, expanded: false)
+        }
     }
 
     /// Pop the system "do you want to make NativeBrowser your default
@@ -746,7 +782,9 @@ final class BrowserWindowController: NSWindowController, NSToolbarDelegate {
         ws.setDefaultApplication(at: url, toOpenURLsWithScheme: "http") { [weak self] err1 in
             if let err1 {
                 NSLog("[default-browser] http failed: %@", String(describing: err1))
-                self?.showDefaultBrowserResult(success: false, error: err1)
+                Task { @MainActor in
+                    self?.showDefaultBrowserResult(success: false, error: err1)
+                }
                 return
             }
             ws.setDefaultApplication(at: url, toOpenURLsWithScheme: "https") { [weak self] err2 in

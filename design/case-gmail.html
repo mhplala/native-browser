@@ -1,0 +1,645 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <title>Case · Gmail — 潜台词翻译</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg-desktop: linear-gradient(135deg, #d4dff0 0%, #ead5dd 50%, #d0e1d6 100%);
+      --bg-window-solid: #ffffff;
+      --bg-toolbar: rgba(245, 246, 248, 0.85);
+      --bg-sidebar: rgba(250, 250, 253, 0.88);
+      --text-primary: #1d1d1f;
+      --text-secondary: #6e6e73;
+      --text-tertiary: #a1a1a6;
+      --copilot-grad: linear-gradient(135deg, #7c3aed, #ec4899);
+      --copilot-purple: #7c3aed;
+      --copilot-glow: rgba(124, 58, 237, 0.35);
+      --gmail-red: #ea4335;
+      --shadow-window: 0 30px 80px rgba(0,0,0,0.25);
+      --shadow-card: 0 2px 8px rgba(0,0,0,0.04), 0 0 0 0.5px rgba(0,0,0,0.06);
+    }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", sans-serif;
+      background: var(--bg-desktop);
+      min-height: 100vh;
+      padding: 24px;
+      color: var(--text-primary);
+      display: flex; flex-direction: column; align-items: center; gap: 14px;
+    }
+    .demo-controls { display: flex; gap: 10px; align-items: center; }
+    .play-btn {
+      display: flex; align-items: center; gap: 8px;
+      border: none; background: var(--copilot-grad); color: white;
+      padding: 10px 22px; border-radius: 999px;
+      font-size: 14px; font-weight: 600; cursor: pointer;
+      box-shadow: 0 6px 20px var(--copilot-glow);
+      font-family: inherit;
+    }
+    .play-btn:disabled { opacity: 0.5; }
+    .demo-state {
+      font-size: 12px; color: var(--text-secondary);
+      min-width: 380px; text-align: center;
+    }
+    .phase-tag {
+      display: inline-block; background: var(--copilot-grad); color: white;
+      padding: 2px 8px; border-radius: 999px;
+      font-size: 10px; font-weight: 700; margin-right: 6px;
+    }
+    .browser-window {
+      width: 1320px; max-width: 100%; height: 820px;
+      background: var(--bg-window-solid); border-radius: 12px;
+      overflow: hidden; box-shadow: var(--shadow-window);
+      display: flex; flex-direction: column;
+    }
+    .window-chrome { background: var(--bg-toolbar); border-bottom: 0.5px solid rgba(0,0,0,0.1); }
+    .titlebar { display: flex; align-items: center; padding: 10px 14px 4px; gap: 14px; }
+    .traffic-lights { display: flex; gap: 8px; }
+    .light { width: 12px; height: 12px; border-radius: 50%; }
+    .light.red { background: #ff5f57; } .light.yellow { background: #febc2e; } .light.green { background: #28c840; }
+    .tabs { display: flex; flex: 1; gap: 2px; }
+    .tab {
+      padding: 6px 12px; border-radius: 8px; font-size: 12px;
+      background: white; color: var(--text-primary);
+      box-shadow: 0 1px 3px rgba(0,0,0,0.08);
+      display: flex; align-items: center; gap: 6px;
+    }
+    .tab .favicon { width: 12px; height: 12px; border-radius: 3px; background: var(--gmail-red); }
+    .toolbar { display: flex; align-items: center; gap: 6px; padding: 6px 14px 10px; }
+    .toolbar-btn { border: none; background: transparent; width: 28px; height: 28px; border-radius: 6px; font-size: 13px; color: var(--text-secondary); cursor: pointer; font-family: inherit; }
+    .address-bar { flex: 1; background: rgba(255,255,255,0.7); padding: 6px 14px; border-radius: 8px; font-size: 12px; color: var(--text-secondary); }
+    .browser-body { flex: 1; display: flex; position: relative; overflow: hidden; }
+
+    /* Gmail */
+    .gmail-page {
+      flex: 1; overflow-y: auto;
+      background: #f6f8fc;
+      padding: 24px 36px;
+    }
+    .gmail-frame {
+      max-width: 760px;
+      margin: 0 auto;
+      background: white;
+      border-radius: 12px;
+      box-shadow: 0 2px 12px rgba(0,0,0,0.05);
+      overflow: hidden;
+    }
+    .gmail-header {
+      background: linear-gradient(90deg, #ea4335, #fbbc04);
+      color: white;
+      padding: 12px 18px;
+      font-size: 13px; font-weight: 600;
+      display: flex; align-items: center; gap: 10px;
+    }
+    .gmail-toolbar {
+      display: flex; gap: 6px;
+      padding: 8px 18px;
+      border-bottom: 0.5px solid rgba(0,0,0,0.06);
+    }
+    .gmail-toolbar button {
+      border: none; background: transparent;
+      padding: 6px 10px; border-radius: 6px;
+      font-size: 12px; color: var(--text-secondary);
+      cursor: pointer; font-family: inherit;
+    }
+    .email-thread {
+      padding: 22px 24px;
+    }
+    .email-subject {
+      font-size: 20px;
+      font-weight: 600;
+      margin-bottom: 16px;
+    }
+    .email-meta-row {
+      display: flex; align-items: center; gap: 12px;
+      padding-bottom: 14px;
+      border-bottom: 0.5px solid rgba(0,0,0,0.06);
+    }
+    .sender-avatar {
+      width: 40px; height: 40px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, #0066cc, #003d80);
+      color: white;
+      display: flex; align-items: center; justify-content: center;
+      font-weight: 700; font-size: 14px;
+    }
+    .sender-info { flex: 1; }
+    .sender-name {
+      font-size: 14px; font-weight: 600;
+    }
+    .sender-detail {
+      font-size: 11.5px; color: var(--text-tertiary);
+    }
+    .email-date {
+      font-size: 11.5px; color: var(--text-tertiary);
+    }
+
+    .email-body {
+      padding: 18px 0;
+      font-size: 14px;
+      line-height: 1.85;
+      color: var(--text-primary);
+    }
+    .email-body p { margin-bottom: 12px; }
+
+    /* 切换:客气版 / 大白话 */
+    .email-body.polite .truth { display: none; }
+    .email-body.translated .polite-version { display: none; }
+
+    .email-body .truth p {
+      background: linear-gradient(90deg, rgba(124,58,237,0.08), transparent);
+      padding: 8px 12px;
+      border-radius: 6px;
+      border-left: 3px solid var(--copilot-purple);
+    }
+    .email-body .truth p strong {
+      background: linear-gradient(transparent 60%, rgba(236,72,153,0.35) 60%);
+    }
+
+    .translate-btn {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      margin-top: 6px;
+      padding: 8px 14px;
+      background: var(--copilot-grad);
+      color: white;
+      border: none;
+      border-radius: 999px;
+      font-size: 12px; font-weight: 600;
+      cursor: pointer;
+      font-family: inherit;
+      box-shadow: 0 4px 12px var(--copilot-glow);
+      opacity: 0;
+      transform: translateY(4px);
+      transition: opacity 0.3s, transform 0.3s;
+    }
+    .translate-btn.show { opacity: 1; transform: translateY(0); }
+    .translate-btn .orb-mini {
+      width: 12px; height: 12px; border-radius: 50%;
+      background: white;
+    }
+
+    .mode-toggle {
+      display: inline-flex;
+      gap: 0;
+      background: rgba(124,58,237,0.08);
+      border-radius: 999px;
+      padding: 3px;
+      margin-top: 6px;
+      opacity: 0;
+      transform: translateY(4px);
+      transition: opacity 0.3s, transform 0.3s;
+    }
+    .mode-toggle.show { opacity: 1; transform: translateY(0); }
+    .mode-toggle button {
+      border: none; background: transparent;
+      padding: 5px 12px;
+      border-radius: 999px;
+      font-size: 11px;
+      color: var(--text-secondary);
+      cursor: pointer;
+      font-family: inherit;
+    }
+    .mode-toggle button.active {
+      background: var(--copilot-grad);
+      color: white;
+      font-weight: 600;
+    }
+
+    /* SIDEBAR */
+    .sidebar {
+      width: 420px;
+      background: var(--bg-sidebar);
+      backdrop-filter: blur(40px) saturate(180%);
+      -webkit-backdrop-filter: blur(40px) saturate(180%);
+      border-left: 0.5px solid rgba(0,0,0,0.1);
+      display: flex; flex-direction: column;
+      flex-shrink: 0;
+    }
+    .status-bar {
+      padding: 12px 14px;
+      border-bottom: 0.5px solid rgba(0,0,0,0.06);
+      background: linear-gradient(180deg, rgba(124,58,237,0.04), transparent);
+    }
+    .status-task {
+      display: flex; align-items: center; gap: 8px;
+      margin-bottom: 8px;
+    }
+    .task-orb {
+      width: 18px; height: 18px; border-radius: 50%;
+      background: var(--copilot-grad);
+      box-shadow: 0 0 10px var(--copilot-glow);
+      animation: orbBreath 3.5s ease infinite;
+    }
+    .task-orb.thinking { animation: orbThink 1s ease infinite; }
+    @keyframes orbBreath { 0%,100% { box-shadow: 0 0 8px var(--copilot-glow); } 50% { box-shadow: 0 0 14px var(--copilot-glow); } }
+    @keyframes orbThink { 0%,100% { transform: scale(1); } 50% { transform: scale(1.2); box-shadow: 0 0 20px var(--copilot-glow); } }
+    .task-info { flex: 1; }
+    .task-label { font-size: 10px; color: var(--text-tertiary); font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; }
+    .task-name { font-size: 13.5px; font-weight: 700; line-height: 1.3; }
+    .status-context { display: flex; gap: 6px; flex-wrap: wrap; }
+    .ctx-pill {
+      display: inline-flex; align-items: center; gap: 5px;
+      padding: 3px 9px; background: white; border-radius: 999px;
+      font-size: 10.5px; color: var(--text-secondary);
+      border: 0.5px solid rgba(0,0,0,0.06);
+    }
+    .ctx-pill strong { color: var(--text-primary); font-weight: 600; }
+    .ctx-pill.warn {
+      background: linear-gradient(135deg, #f59e0b, #d97706);
+      color: white; border-color: transparent;
+    }
+    .ctx-pill.warn strong { color: white; }
+
+    .canvas { flex: 1; overflow-y: auto; padding: 14px; display: flex; flex-direction: column; gap: 12px; }
+    .empty-hint {
+      padding: 24px 14px;
+      background: linear-gradient(135deg, rgba(124,58,237,0.04), rgba(236,72,153,0.02));
+      border: 0.5px dashed rgba(124,58,237,0.2);
+      border-radius: 12px;
+      font-size: 11.5px; color: var(--text-secondary);
+      line-height: 1.6; text-align: center;
+    }
+    .empty-hint.hide { display: none; }
+    .empty-hint strong { color: var(--copilot-purple); }
+
+    .card {
+      background: white;
+      border-radius: 14px;
+      box-shadow: var(--shadow-card);
+      overflow: hidden;
+      opacity: 0;
+      transform: translateY(-12px);
+      max-height: 0;
+      transition: opacity 0.5s, transform 0.5s, max-height 0.5s;
+    }
+    .card.show { opacity: 1; transform: translateY(0); max-height: 700px; }
+    .card-head { display: flex; align-items: center; gap: 8px; padding: 10px 12px 6px; }
+    .card-icon {
+      width: 22px; height: 22px; border-radius: 6px;
+      background: var(--copilot-grad);
+      color: white; font-size: 12px;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .card-title { flex: 1; font-size: 12.5px; font-weight: 700; }
+    .card-query {
+      padding: 0 12px 8px;
+      font-size: 10.5px; color: var(--text-tertiary); font-style: italic;
+    }
+    .card-query::before { content: "↳ "; opacity: 0.7; }
+    .card-body { padding: 0 12px 12px; }
+
+    .subtext-list { display: flex; flex-direction: column; gap: 8px; }
+    .subtext-item {
+      padding: 10px;
+      background: linear-gradient(90deg, rgba(124,58,237,0.04), transparent);
+      border-radius: 8px;
+      border-left: 2px solid var(--copilot-purple);
+      opacity: 0;
+      transform: translateY(6px);
+      transition: opacity 0.4s, transform 0.4s;
+    }
+    .subtext-item.show { opacity: 1; transform: translateY(0); }
+    .subtext-item .label {
+      font-size: 10px;
+      color: var(--copilot-purple);
+      font-weight: 700;
+      letter-spacing: 0.03em;
+      text-transform: uppercase;
+      margin-bottom: 4px;
+    }
+    .subtext-item .original {
+      font-size: 11.5px;
+      color: var(--text-tertiary);
+      font-style: italic;
+      margin-bottom: 4px;
+    }
+    .subtext-item .meaning {
+      font-size: 12.5px;
+      color: var(--text-primary);
+      line-height: 1.55;
+    }
+    .subtext-item .meaning strong {
+      background: linear-gradient(transparent 60%, rgba(236,72,153,0.3) 60%);
+    }
+
+    .relationship-banner {
+      margin-top: 12px;
+      padding: 10px 12px;
+      background: linear-gradient(135deg, rgba(245,158,11,0.08), rgba(217,119,6,0.04));
+      border-radius: 8px;
+      border-left: 2px solid #f59e0b;
+      font-size: 11.5px;
+      line-height: 1.55;
+      color: var(--text-primary);
+      opacity: 0;
+      transition: opacity 0.4s;
+    }
+    .relationship-banner.show { opacity: 1; }
+    .relationship-banner strong { color: #d97706; }
+
+    .input-zone {
+      border-top: 0.5px solid rgba(0,0,0,0.06);
+      padding: 10px 14px 12px;
+      background: rgba(255, 255, 255, 0.6);
+    }
+    .input-zone input {
+      width: 100%; border: none;
+      background: rgba(0,0,0,0.04);
+      padding: 10px 12px; border-radius: 10px;
+      font-size: 13px; outline: none;
+      font-family: inherit;
+    }
+    .input-zone-meta {
+      display: flex; justify-content: space-between;
+      font-size: 10px; color: var(--text-tertiary);
+      margin-top: 6px;
+    }
+
+    /* Ghost cursor */
+    .ghost-cursor {
+      position: absolute;
+      width: 18px; height: 18px;
+      pointer-events: none;
+      z-index: 1000;
+      transition: top 0.7s cubic-bezier(0.4,0,0.2,1), left 0.7s cubic-bezier(0.4,0,0.2,1), opacity 0.2s;
+      opacity: 0;
+    }
+    .ghost-cursor.show { opacity: 1; }
+    .ghost-cursor svg { width: 100%; height: 100%; filter: drop-shadow(0 2px 4px rgba(0,0,0,0.3)); }
+    .click-ripple {
+      position: absolute; width: 6px; height: 6px; border-radius: 50%;
+      border: 2px solid var(--copilot-purple);
+      pointer-events: none; z-index: 999;
+      animation: ripple 0.7s ease-out;
+      transform: translate(-50%, -50%);
+    }
+    @keyframes ripple {
+      from { width: 6px; height: 6px; opacity: 1; }
+      to { width: 50px; height: 50px; opacity: 0; }
+    }
+  </style>
+</head>
+<body>
+
+  <div class="demo-controls">
+    <button class="play-btn" id="play-btn">
+      <span>▶</span><span id="play-label">播放 · 邮件潜台词翻译</span>
+    </button>
+    <div class="demo-state" id="state-text">就绪 · 用户收到一封很客气但内容微妙的邮件</div>
+  </div>
+
+  <div class="browser-window">
+    <div class="window-chrome">
+      <div class="titlebar">
+        <div class="traffic-lights">
+          <span class="light red"></span><span class="light yellow"></span><span class="light green"></span>
+        </div>
+        <div class="tabs">
+          <div class="tab"><span class="favicon"></span>关于上次提到的合作进展 - 收件箱</div>
+        </div>
+      </div>
+      <div class="toolbar">
+        <button class="toolbar-btn">‹</button><button class="toolbar-btn">›</button><button class="toolbar-btn">↻</button>
+        <div class="address-bar">mail.google.com/mail/u/0/#inbox/F3Jx2L</div>
+        <button class="toolbar-btn">★</button>
+      </div>
+    </div>
+
+    <div class="browser-body">
+
+      <!-- Ghost cursor -->
+      <div class="ghost-cursor" id="cursor">
+        <svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+          <path d="M5 2 L19 14 L12 14 L15 22 L11 24 L8 16 L5 19 Z" fill="white" stroke="#333" stroke-width="1.5" stroke-linejoin="round"/>
+        </svg>
+      </div>
+
+      <div class="gmail-page">
+        <div class="gmail-frame">
+          <div class="gmail-header">📧 Gmail · 收件箱</div>
+          <div class="gmail-toolbar">
+            <button>↩ 回复</button>
+            <button>↪ 转发</button>
+            <button>🗂 归档</button>
+            <button>🗑 删除</button>
+            <button>⋯ 更多</button>
+          </div>
+          <div class="email-thread">
+            <div class="email-subject">关于上次提到的合作进展</div>
+            <div class="email-meta-row">
+              <div class="sender-avatar">D</div>
+              <div class="sender-info">
+                <div class="sender-name">David Chen</div>
+                <div class="sender-detail">david.chen@acme.cloud → 我</div>
+              </div>
+              <div class="email-date">下午 3:24 · 12 分钟前</div>
+            </div>
+
+            <div class="email-body polite" id="email-body">
+
+              <!-- 客气版 (原文) -->
+              <div class="polite-version">
+                <p>Hi 你好,</p>
+                <p>希望你最近一切都好。想跟你简单聊聊之前我们邮件里提到的合作方案。</p>
+                <p>我和我们团队又仔细看了一下你发的资料,觉得整体方向很好,只是有几个细节我们想再确认一下,你看你大概什么时候方便我们通个电话?</p>
+                <p>另外,关于上次说的下周交付的事,我们这边内部还在最后协调,我会尽快给你确切的答复。</p>
+                <p>顺祝商祺<br>David</p>
+              </div>
+
+              <!-- 大白话版 -->
+              <div class="truth">
+                <p><strong>实际上他在委婉拒绝。</strong></p>
+                <p>"想跟你简单聊聊" + "我们团队又仔细看了一下"<br>→ 团队会议已经做了 negative 决定,这次电话是来 <strong>正式 push back 的</strong>。</p>
+                <p>"觉得整体方向很好" 是标准的"软化拒绝"开场。重点在"几个细节" — <strong>实际是核心问题,不是细节</strong>。</p>
+                <p>"什么时候方便通个电话" → 不写邮件是因为<strong>不想留文字证据</strong>,意味着可能要谈钱 / 重新议价 / 推迟。</p>
+                <p>"下周交付我们这边还在协调" → <strong>大概率会延期</strong>,他在打预防针。"尽快给你确切答复" = 短期不会有回复。</p>
+              </div>
+
+              <button class="translate-btn" id="translate-btn">
+                <span class="orb-mini"></span>
+                <span>大白话翻译</span>
+              </button>
+              <div class="mode-toggle" id="mode-toggle">
+                <button class="active" id="mode-polite">😊 客气版</button>
+                <button id="mode-truth">🎯 大白话</button>
+              </div>
+
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <aside class="sidebar">
+        <div class="status-bar">
+          <div class="status-task">
+            <div class="task-orb" id="task-orb"></div>
+            <div class="task-info">
+              <div class="task-label" id="task-label">阅读邮件</div>
+              <div class="task-name">David Chen · 合作进展</div>
+            </div>
+          </div>
+          <div class="status-context">
+            <span class="ctx-pill"><span>💬</span>历史邮件 <strong>12</strong></span>
+            <span class="ctx-pill warn" id="warn-pill" style="display:none"><span>⚠️</span>关系评分 <strong>下降</strong></span>
+          </div>
+        </div>
+
+        <div class="canvas">
+          <div class="empty-hint" id="empty-hint">
+            ✨ Copilot 注意到这封邮件<strong>语气偏委婉</strong> · 基于你和 David 过去 12 封邮件,可能存在<strong>潜台词</strong>
+          </div>
+
+          <div class="card" id="card">
+            <div class="card-head">
+              <div class="card-icon">🎯</div>
+              <div class="card-title">这封邮件的潜台词</div>
+            </div>
+            <div class="card-query">基于过去 12 封他的邮件语气 · 你们 6 个月沟通历史</div>
+            <div class="card-body">
+              <div class="subtext-list">
+                <div class="subtext-item" id="st1">
+                  <div class="label">表面 → 实质</div>
+                  <div class="original">"想跟你简单聊聊"</div>
+                  <div class="meaning">→ 他过去都是邮件沟通,主动要求 <strong>电话</strong> 意味着<strong>有不能写下来的话</strong></div>
+                </div>
+                <div class="subtext-item" id="st2">
+                  <div class="label">软化的拒绝</div>
+                  <div class="original">"觉得整体方向很好,只是有几个细节"</div>
+                  <div class="meaning">→ "<strong>整体好,细节问题</strong>" 是商务里典型的<strong>委婉拒绝句式</strong></div>
+                </div>
+                <div class="subtext-item" id="st3">
+                  <div class="label">延期预警</div>
+                  <div class="original">"下周交付的事,还在内部协调"</div>
+                  <div class="meaning">→ 他过去用这话术的 3 次,<strong>都最终延期了</strong> 2 周以上</div>
+                </div>
+              </div>
+
+              <div class="relationship-banner" id="rel-banner">
+                ⚠️ <strong>关系健康度趋势:下降</strong><br>
+                过去 30 天 David 平均回复时长从 <strong>4 小时 → 2 天</strong>,上次会议他没出席。建议在电话里直接问"是不是有什么 concern",别再委婉。
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="input-zone">
+          <input placeholder="问 Copilot,或要它做什么..." />
+          <div class="input-zone-meta">
+            <span>Siku · doubao-pro</span>
+            <span>本次 ¥0.011</span>
+          </div>
+        </div>
+      </aside>
+
+    </div>
+  </div>
+
+  <script>
+    const $ = id => document.getElementById(id);
+    const sleep = ms => new Promise(r => setTimeout(r, ms));
+    const playBtn = $('play-btn'), playLabel = $('play-label'), stateText = $('state-text');
+    const cursor = $('cursor');
+    const browserBody = document.querySelector('.browser-body');
+
+    function setState(html) { stateText.innerHTML = html; }
+    function moveCursorTo(el, ox = 6, oy = 6) {
+      const b = browserBody.getBoundingClientRect();
+      const r = el.getBoundingClientRect();
+      cursor.classList.add('show');
+      cursor.style.left = (r.left - b.left + ox) + 'px';
+      cursor.style.top = (r.top - b.top + oy) + 'px';
+    }
+    function ripple(el) {
+      const b = browserBody.getBoundingClientRect();
+      const r = el.getBoundingClientRect();
+      const rip = document.createElement('div');
+      rip.className = 'click-ripple';
+      rip.style.left = (r.left + r.width/2 - b.left) + 'px';
+      rip.style.top = (r.top + r.height/2 - b.top) + 'px';
+      browserBody.appendChild(rip);
+      setTimeout(() => rip.remove(), 800);
+    }
+
+    function reset() {
+      $('card').classList.remove('show');
+      ['st1','st2','st3','rel-banner'].forEach(id => $(id).classList.remove('show'));
+      $('empty-hint').classList.remove('hide');
+      $('translate-btn').classList.remove('show');
+      $('mode-toggle').classList.remove('show');
+      $('warn-pill').style.display = 'none';
+      $('email-body').classList.remove('translated');
+      $('email-body').classList.add('polite');
+      $('mode-polite').classList.add('active');
+      $('mode-truth').classList.remove('active');
+      $('task-orb').classList.remove('thinking');
+      $('task-label').textContent = '阅读邮件';
+      cursor.classList.remove('show');
+    }
+
+    async function runDemo() {
+      playBtn.disabled = true;
+      playLabel.textContent = '播放中...';
+      reset();
+      await sleep(500);
+
+      // Phase 1: 用户在读邮件
+      setState('<span class="phase-tag">①</span>邮件打开 · Copilot 后台分析语气');
+      $('task-orb').classList.add('thinking');
+      $('task-label').textContent = '分析语气';
+      await sleep(1400);
+
+      // Phase 2: 浮按钮 + sidebar 提示
+      setState('<span class="phase-tag">②</span>检测到委婉语气 · 邮件底部浮出"大白话翻译"按钮');
+      $('translate-btn').classList.add('show');
+      $('warn-pill').style.display = 'inline-flex';
+      await sleep(1500);
+
+      // Phase 3: 用户点翻译
+      setState('<span class="phase-tag">③</span>点击翻译');
+      const btn = $('translate-btn');
+      moveCursorTo(btn, 60, 16);
+      await sleep(700);
+      ripple(btn);
+      await sleep(250);
+
+      cursor.classList.remove('show');
+      $('email-body').classList.remove('polite');
+      $('email-body').classList.add('translated');
+      $('translate-btn').classList.remove('show');
+      $('mode-toggle').classList.add('show');
+      $('mode-truth').classList.add('active');
+      $('mode-polite').classList.remove('active');
+      await sleep(500);
+
+      // Phase 4: Sidebar 详细分析
+      setState('<span class="phase-tag">④</span>Sidebar Canvas 给出逐条分析');
+      $('empty-hint').classList.add('hide');
+      $('card').classList.add('show');
+      await sleep(600);
+
+      $('st1').classList.add('show'); await sleep(700);
+      $('st2').classList.add('show'); await sleep(700);
+      $('st3').classList.add('show'); await sleep(800);
+
+      // Phase 5: 关系健康度
+      setState('<span class="phase-tag">⑤</span>关系仪表盘 surface · 不只是这封邮件,是整个关系趋势');
+      $('rel-banner').classList.add('show');
+      $('task-orb').classList.remove('thinking');
+      $('task-label').textContent = '分析完成';
+
+      await sleep(1500);
+      setState('<span class="phase-tag">✓</span>读懂言外之意 · 看清关系趋势 · 避免误判客户信号');
+
+      playLabel.textContent = '↺ 重播';
+      playBtn.disabled = false;
+    }
+
+    playBtn.addEventListener('click', runDemo);
+    reset();
+  </script>
+</body>
+</html>

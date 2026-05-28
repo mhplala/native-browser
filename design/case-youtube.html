@@ -1,0 +1,626 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <title>Case · YouTube — 他翻车了</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg-desktop: linear-gradient(135deg, #d4dff0 0%, #ead5dd 50%, #d0e1d6 100%);
+      --bg-window-solid: #ffffff;
+      --bg-toolbar: rgba(245, 246, 248, 0.85);
+      --bg-sidebar: rgba(250, 250, 253, 0.88);
+      --text-primary: #1d1d1f;
+      --text-secondary: #6e6e73;
+      --text-tertiary: #a1a1a6;
+      --copilot-grad: linear-gradient(135deg, #7c3aed, #ec4899);
+      --copilot-purple: #7c3aed;
+      --copilot-glow: rgba(124, 58, 237, 0.35);
+      --youtube-red: #ff0000;
+      --shadow-window: 0 30px 80px rgba(0,0,0,0.25);
+      --shadow-card: 0 2px 8px rgba(0,0,0,0.04), 0 0 0 0.5px rgba(0,0,0,0.06);
+    }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", sans-serif;
+      background: var(--bg-desktop);
+      min-height: 100vh;
+      padding: 24px;
+      color: var(--text-primary);
+      display: flex; flex-direction: column; align-items: center; gap: 14px;
+    }
+    .demo-controls { display: flex; gap: 10px; align-items: center; }
+    .play-btn {
+      display: flex; align-items: center; gap: 8px;
+      border: none; background: var(--copilot-grad); color: white;
+      padding: 10px 22px; border-radius: 999px;
+      font-size: 14px; font-weight: 600; cursor: pointer;
+      box-shadow: 0 6px 20px var(--copilot-glow);
+      font-family: inherit;
+    }
+    .play-btn:disabled { opacity: 0.5; }
+    .demo-state {
+      font-size: 12px; color: var(--text-secondary);
+      min-width: 380px; text-align: center;
+    }
+    .phase-tag {
+      display: inline-block; background: var(--copilot-grad); color: white;
+      padding: 2px 8px; border-radius: 999px;
+      font-size: 10px; font-weight: 700; margin-right: 6px;
+    }
+    .browser-window {
+      width: 1320px; max-width: 100%; height: 820px;
+      background: var(--bg-window-solid); border-radius: 12px;
+      overflow: hidden; box-shadow: var(--shadow-window);
+      display: flex; flex-direction: column; position: relative;
+    }
+    .window-chrome { background: var(--bg-toolbar); border-bottom: 0.5px solid rgba(0,0,0,0.1); }
+    .titlebar { display: flex; align-items: center; padding: 10px 14px 4px; gap: 14px; }
+    .traffic-lights { display: flex; gap: 8px; }
+    .light { width: 12px; height: 12px; border-radius: 50%; }
+    .light.red { background: #ff5f57; } .light.yellow { background: #febc2e; } .light.green { background: #28c840; }
+    .tabs { display: flex; flex: 1; gap: 2px; }
+    .tab {
+      padding: 6px 12px; border-radius: 8px; font-size: 12px;
+      background: white; color: var(--text-primary);
+      box-shadow: 0 1px 3px rgba(0,0,0,0.08);
+      display: flex; align-items: center; gap: 6px;
+    }
+    .tab .favicon { width: 12px; height: 12px; border-radius: 2px; background: var(--youtube-red); }
+    .toolbar { display: flex; align-items: center; gap: 6px; padding: 6px 14px 10px; }
+    .toolbar-btn {
+      border: none; background: transparent;
+      width: 28px; height: 28px; border-radius: 6px;
+      font-size: 13px; color: var(--text-secondary); cursor: pointer; font-family: inherit;
+    }
+    .address-bar {
+      flex: 1; background: rgba(255,255,255,0.7);
+      padding: 6px 14px; border-radius: 8px;
+      font-size: 12px; color: var(--text-secondary);
+    }
+    .browser-body { flex: 1; display: flex; position: relative; overflow: hidden; }
+
+    /* YouTube 页面 */
+    .yt-page {
+      flex: 1; overflow-y: auto;
+      background: #0f0f0f;
+      color: white;
+      padding: 16px 32px;
+    }
+    .yt-player {
+      width: 100%;
+      aspect-ratio: 16 / 9;
+      background: linear-gradient(135deg, #1a1a1a, #2a2a2a);
+      border-radius: 10px;
+      position: relative;
+      overflow: hidden;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .yt-player-content {
+      text-align: center;
+      color: #888;
+    }
+    .yt-thumb {
+      font-size: 80px;
+      margin-bottom: 12px;
+    }
+    .yt-player-controls {
+      position: absolute; bottom: 0; left: 0; right: 0;
+      padding: 14px;
+      background: linear-gradient(transparent, rgba(0,0,0,0.7));
+    }
+    .yt-progress {
+      width: 100%; height: 3px;
+      background: rgba(255,255,255,0.2);
+      border-radius: 999px;
+      overflow: hidden;
+      margin-bottom: 10px;
+    }
+    .yt-progress-bar {
+      height: 100%;
+      width: 35%;
+      background: var(--youtube-red);
+    }
+    .yt-controls-row {
+      display: flex; align-items: center; gap: 14px;
+      font-size: 11px; color: #ccc;
+    }
+    .yt-title-row {
+      margin-top: 16px;
+    }
+    .yt-title {
+      font-size: 18px;
+      font-weight: 600;
+      color: white;
+      line-height: 1.4;
+    }
+    .yt-channel {
+      margin-top: 12px;
+      display: flex; align-items: center; gap: 10px;
+    }
+    .yt-channel-avatar {
+      width: 36px; height: 36px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, #ef4444, #b91c1c);
+      display: flex; align-items: center; justify-content: center;
+      font-weight: 700; font-size: 14px;
+    }
+    .yt-channel-info { flex: 1; }
+    .yt-channel-name { font-size: 13px; font-weight: 600; }
+    .yt-channel-subs { font-size: 11px; color: #888; }
+    .yt-subscribe {
+      background: white; color: #0f0f0f;
+      border: none;
+      padding: 8px 16px;
+      border-radius: 999px;
+      font-size: 12px; font-weight: 600;
+      cursor: pointer;
+      font-family: inherit;
+    }
+
+    /* SIDEBAR */
+    .sidebar {
+      width: 420px;
+      background: var(--bg-sidebar);
+      backdrop-filter: blur(40px) saturate(180%);
+      -webkit-backdrop-filter: blur(40px) saturate(180%);
+      border-left: 0.5px solid rgba(0,0,0,0.1);
+      display: flex; flex-direction: column;
+      flex-shrink: 0;
+    }
+    .status-bar {
+      padding: 12px 14px;
+      border-bottom: 0.5px solid rgba(0,0,0,0.06);
+      background: linear-gradient(180deg, rgba(124,58,237,0.04), transparent);
+    }
+    .status-task {
+      display: flex; align-items: center; gap: 8px;
+      margin-bottom: 8px;
+    }
+    .task-orb {
+      width: 18px; height: 18px; border-radius: 50%;
+      background: var(--copilot-grad);
+      box-shadow: 0 0 10px var(--copilot-glow);
+      animation: orbBreath 3.5s ease infinite;
+    }
+    .task-orb.thinking { animation: orbThink 1s ease infinite; }
+    @keyframes orbBreath { 0%,100% { box-shadow: 0 0 8px var(--copilot-glow); } 50% { box-shadow: 0 0 14px var(--copilot-glow); } }
+    @keyframes orbThink { 0%,100% { transform: scale(1); } 50% { transform: scale(1.2); box-shadow: 0 0 20px var(--copilot-glow); } }
+    .task-info { flex: 1; }
+    .task-label { font-size: 10px; color: var(--text-tertiary); font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; }
+    .task-name { font-size: 13.5px; font-weight: 700; line-height: 1.3; }
+    .status-context { display: flex; gap: 6px; flex-wrap: wrap; }
+    .ctx-pill {
+      display: inline-flex; align-items: center; gap: 5px;
+      padding: 3px 9px; background: white; border-radius: 999px;
+      font-size: 10.5px; color: var(--text-secondary);
+      border: 0.5px solid rgba(0,0,0,0.06);
+    }
+    .ctx-pill strong { color: var(--text-primary); font-weight: 600; }
+    .ctx-pill.warn { background: linear-gradient(135deg, #f59e0b, #d97706); color: white; border-color: transparent; }
+    .ctx-pill.warn strong { color: white; }
+
+    .canvas { flex: 1; overflow-y: auto; padding: 14px; display: flex; flex-direction: column; gap: 12px; }
+    .empty-hint {
+      padding: 24px 14px;
+      background: linear-gradient(135deg, rgba(124,58,237,0.04), rgba(236,72,153,0.02));
+      border: 0.5px dashed rgba(124,58,237,0.2);
+      border-radius: 12px;
+      font-size: 11.5px; color: var(--text-secondary);
+      line-height: 1.6; text-align: center;
+    }
+    .empty-hint.hide { display: none; }
+    .empty-hint strong { color: var(--copilot-purple); }
+
+    .card {
+      background: white;
+      border-radius: 14px;
+      box-shadow: var(--shadow-card);
+      overflow: hidden;
+      opacity: 0;
+      transform: translateY(-12px);
+      max-height: 0;
+      transition: opacity 0.5s, transform 0.5s, max-height 0.5s;
+    }
+    .card.show { opacity: 1; transform: translateY(0); max-height: 700px; }
+    .card.warn {
+      border: 0.5px solid #f59e0b;
+      box-shadow: 0 4px 14px rgba(245,158,11,0.2);
+    }
+    .card.warn::before {
+      content: "⚠️ 内容矛盾警报";
+      display: block;
+      background: linear-gradient(90deg, #f59e0b, #d97706);
+      color: white;
+      padding: 5px 12px;
+      font-size: 10.5px; font-weight: 700;
+      letter-spacing: 0.04em;
+    }
+    .card-head { display: flex; align-items: center; gap: 8px; padding: 10px 12px 6px; }
+    .card-icon {
+      width: 22px; height: 22px; border-radius: 6px;
+      background: linear-gradient(135deg, #f59e0b, #d97706);
+      color: white; font-size: 12px;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .card-title { flex: 1; font-size: 12.5px; font-weight: 700; }
+    .card-query {
+      padding: 0 12px 8px;
+      font-size: 10.5px; color: var(--text-tertiary); font-style: italic;
+    }
+    .card-query::before { content: "↳ "; opacity: 0.7; }
+    .card-body { padding: 0 12px 12px; }
+
+    /* Timeline of videos */
+    .timeline {
+      position: relative;
+      padding: 12px 4px 12px 28px;
+    }
+    .timeline::before {
+      content: "";
+      position: absolute;
+      left: 14px; top: 14px; bottom: 14px;
+      width: 2px;
+      background: linear-gradient(180deg, #ef4444, #f59e0b, #10b981);
+      border-radius: 999px;
+    }
+    .video-entry {
+      position: relative;
+      margin-bottom: 14px;
+      padding: 10px;
+      background: rgba(0,0,0,0.02);
+      border-radius: 10px;
+      opacity: 0; transform: translateX(-8px);
+      transition: opacity 0.5s, transform 0.5s;
+    }
+    .video-entry.show { opacity: 1; transform: translateX(0); }
+    .video-entry:last-child { margin-bottom: 0; }
+    .video-entry::before {
+      content: "";
+      position: absolute;
+      left: -22px;
+      top: 14px;
+      width: 14px; height: 14px;
+      border-radius: 50%;
+      background: white;
+      border: 3px solid;
+    }
+    .video-entry.y23::before { border-color: #ef4444; }
+    .video-entry.y24::before { border-color: #f59e0b; }
+    .video-entry.y25::before { border-color: #10b981; }
+    .video-thumb {
+      width: 60px; height: 36px;
+      border-radius: 6px;
+      background: linear-gradient(135deg, #333, #555);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 16px;
+      float: left;
+      margin-right: 10px;
+    }
+    .video-meta {
+      font-size: 10.5px;
+      color: var(--text-tertiary);
+      font-weight: 600;
+      margin-bottom: 2px;
+    }
+    .video-title {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-primary);
+      line-height: 1.4;
+    }
+    .video-quote {
+      margin-top: 8px;
+      padding: 6px 10px;
+      background: rgba(0,0,0,0.04);
+      border-left: 2px solid #999;
+      border-radius: 0 6px 6px 0;
+      font-size: 11px;
+      font-style: italic;
+      color: var(--text-secondary);
+      line-height: 1.5;
+      clear: both;
+    }
+    .video-entry.y23 .video-quote { border-left-color: #ef4444; }
+    .video-entry.y24 .video-quote { border-left-color: #f59e0b; }
+    .video-entry.y25 .video-quote { border-left-color: #10b981; background: rgba(16,185,129,0.05); }
+
+    .pivot-arrow {
+      text-align: center;
+      font-size: 11px;
+      color: var(--copilot-purple);
+      font-weight: 600;
+      margin: -6px 0;
+      opacity: 0;
+      transition: opacity 0.4s;
+    }
+    .pivot-arrow.show { opacity: 1; }
+
+    .insight-banner {
+      margin-top: 12px;
+      padding: 10px 12px;
+      background: linear-gradient(135deg, rgba(124,58,237,0.08), rgba(236,72,153,0.04));
+      border-radius: 8px;
+      font-size: 12px;
+      line-height: 1.55;
+      color: var(--text-primary);
+      opacity: 0;
+      transition: opacity 0.4s;
+    }
+    .insight-banner.show { opacity: 1; }
+    .insight-banner strong { color: var(--copilot-purple); }
+
+    /* Auto hint bubble — Copilot 主动提示 */
+    .auto-hint {
+      position: absolute;
+      bottom: 24px;
+      right: 444px;
+      max-width: 280px;
+      background: rgba(20,20,24,0.95);
+      backdrop-filter: blur(20px);
+      color: white;
+      padding: 12px 14px;
+      border-radius: 12px;
+      font-size: 12px;
+      line-height: 1.5;
+      box-shadow: 0 12px 36px rgba(0,0,0,0.3);
+      display: none;
+      align-items: flex-start;
+      gap: 10px;
+      z-index: 100;
+      animation: hintIn 0.45s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+    .auto-hint.show { display: flex; }
+    .auto-hint .orb {
+      width: 16px; height: 16px;
+      border-radius: 50%;
+      background: var(--copilot-grad);
+      flex-shrink: 0;
+      margin-top: 1px;
+    }
+    @keyframes hintIn {
+      from { opacity: 0; transform: translateY(12px) scale(0.95); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+
+    .input-zone {
+      border-top: 0.5px solid rgba(0,0,0,0.06);
+      padding: 10px 14px 12px;
+      background: rgba(255, 255, 255, 0.6);
+    }
+    .input-zone input {
+      width: 100%; border: none;
+      background: rgba(0,0,0,0.04);
+      padding: 10px 12px; border-radius: 10px;
+      font-size: 13px; outline: none;
+      font-family: inherit;
+    }
+    .input-zone-meta {
+      display: flex; justify-content: space-between;
+      font-size: 10px; color: var(--text-tertiary);
+      margin-top: 6px;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="demo-controls">
+    <button class="play-btn" id="play-btn">
+      <span>▶</span><span id="play-label">播放 · YouTube 翻车检测</span>
+    </button>
+    <div class="demo-state" id="state-text">就绪 · 用户在看一个科技 youtuber 评论 OpenAI</div>
+  </div>
+
+  <div class="browser-window">
+    <div class="window-chrome">
+      <div class="titlebar">
+        <div class="traffic-lights">
+          <span class="light red"></span><span class="light yellow"></span><span class="light green"></span>
+        </div>
+        <div class="tabs">
+          <div class="tab"><span class="favicon"></span>OpenAI 重夺王座? - TechReview</div>
+        </div>
+      </div>
+      <div class="toolbar">
+        <button class="toolbar-btn">‹</button><button class="toolbar-btn">›</button><button class="toolbar-btn">↻</button>
+        <div class="address-bar">youtube.com/watch?v=k3xR8nVm2Lp</div>
+        <button class="toolbar-btn">★</button>
+      </div>
+    </div>
+
+    <div class="browser-body">
+
+      <div class="yt-page">
+        <div class="yt-player">
+          <div class="yt-player-content">
+            <div class="yt-thumb">🎬</div>
+            <div>视频播放中...</div>
+          </div>
+          <div class="yt-player-controls">
+            <div class="yt-progress">
+              <div class="yt-progress-bar"></div>
+            </div>
+            <div class="yt-controls-row">
+              <span>▶</span>
+              <span>🔊</span>
+              <span>10:32 / 28:15</span>
+              <span style="margin-left:auto">⚙ HD</span>
+              <span>⛶</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="yt-title-row">
+          <div class="yt-title">OpenAI 终于反击了 — 为什么我现在又看好他们 | TechReview</div>
+          <div class="yt-channel">
+            <div class="yt-channel-avatar">TR</div>
+            <div class="yt-channel-info">
+              <div class="yt-channel-name">TechReview · 286 万订阅</div>
+              <div class="yt-channel-subs">2 小时前 · 12.3 万次观看</div>
+            </div>
+            <button class="yt-subscribe">已订阅 ▾</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Auto hint -->
+      <div class="auto-hint" id="auto-hint">
+        <div class="orb"></div>
+        <div>
+          <strong>这个 youtuber 在 OpenAI 话题上变过 3 次立场。</strong><br>
+          要不要看时间线?
+        </div>
+      </div>
+
+      <aside class="sidebar">
+        <div class="status-bar">
+          <div class="status-task">
+            <div class="task-orb" id="task-orb"></div>
+            <div class="task-info">
+              <div class="task-label" id="task-label">观看中</div>
+              <div class="task-name">TechReview · OpenAI 评论</div>
+            </div>
+          </div>
+          <div class="status-context">
+            <span class="ctx-pill"><span>📺</span>同作者 <strong>12</strong> 个相关视频</span>
+            <span class="ctx-pill warn" id="warn-pill" style="display:none"><span>⚠️</span>立场变化 <strong>3</strong> 次</span>
+          </div>
+        </div>
+
+        <div class="canvas">
+          <div class="empty-hint" id="empty-hint">
+            ✨ Copilot 正在比对此 youtuber 在 OpenAI 话题上的<strong>历史观点</strong>...
+          </div>
+
+          <div class="card warn" id="card">
+            <div class="card-head">
+              <div class="card-icon">📈</div>
+              <div class="card-title">TechReview · OpenAI 立场时间线</div>
+            </div>
+            <div class="card-query">自动比对 · 同作者过去 3 年 12 个相关视频</div>
+            <div class="card-body">
+              <div class="timeline">
+                <div class="video-entry y23" id="v23">
+                  <div class="video-thumb">🚀</div>
+                  <div>
+                    <div class="video-meta">2023 年 5 月</div>
+                    <div class="video-title">OpenAI 已经赢了:GPT-4 不可超越</div>
+                  </div>
+                  <div class="video-quote">"未来 5 年没人能追上 OpenAI 的技术领先"</div>
+                </div>
+
+                <div class="pivot-arrow" id="pivot1">↓ 180° 转向</div>
+
+                <div class="video-entry y24" id="v24">
+                  <div class="video-thumb">😬</div>
+                  <div>
+                    <div class="video-meta">2024 年 8 月</div>
+                    <div class="video-title">为什么我现在不看好 OpenAI 了</div>
+                  </div>
+                  <div class="video-quote">"Anthropic 和 Google 完全追上来了,OpenAI 没有壁垒"</div>
+                </div>
+
+                <div class="pivot-arrow" id="pivot2">↓ 再次转向</div>
+
+                <div class="video-entry y25" id="v25">
+                  <div class="video-thumb">🎉</div>
+                  <div>
+                    <div class="video-meta">2025 年 5 月 (本视频)</div>
+                    <div class="video-title">OpenAI 终于反击了 — 为什么我又看好</div>
+                  </div>
+                  <div class="video-quote">"GPT-5 发布让我必须改变看法,OpenAI 仍是王者"</div>
+                </div>
+              </div>
+
+              <div class="insight-banner" id="insight">
+                💡 <strong>注意</strong>:他每次立场变化都和新产品发布对齐 — 可能是<strong>跟着风口表态</strong>,而非有独立判断。建议参考 Anthropic / Google 工程师的技术分析,而非他的"看好/看衰"结论。
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="input-zone">
+          <input placeholder="问 Copilot..." />
+          <div class="input-zone-meta">
+            <span>Siku · doubao-pro</span>
+            <span>本次 ¥0.018</span>
+          </div>
+        </div>
+      </aside>
+
+    </div>
+  </div>
+
+  <script>
+    const $ = id => document.getElementById(id);
+    const sleep = ms => new Promise(r => setTimeout(r, ms));
+    const playBtn = $('play-btn'), playLabel = $('play-label'), stateText = $('state-text');
+
+    function setState(html) { stateText.innerHTML = html; }
+
+    function reset() {
+      $('card').classList.remove('show');
+      ['v23','v24','v25','pivot1','pivot2','insight'].forEach(id => $(id).classList.remove('show'));
+      $('empty-hint').classList.remove('hide');
+      $('auto-hint').classList.remove('show');
+      $('warn-pill').style.display = 'none';
+      $('task-orb').classList.remove('thinking');
+      $('task-label').textContent = '观看中';
+    }
+
+    async function runDemo() {
+      playBtn.disabled = true;
+      playLabel.textContent = '播放中...';
+      reset();
+      await sleep(500);
+
+      // Phase 1: 用户在看视频,Copilot 后台分析
+      setState('<span class="phase-tag">①</span>用户看到 10:32,Copilot 后台已在做历史比对');
+      $('task-orb').classList.add('thinking');
+      $('task-label').textContent = '分析历史观点';
+      await sleep(1500);
+
+      // Phase 2: 自动提示气泡
+      setState('<span class="phase-tag">②</span>Copilot 主动提示:他在这话题上变过 3 次立场');
+      $('auto-hint').classList.add('show');
+      $('warn-pill').style.display = 'inline-flex';
+      await sleep(2200);
+
+      $('auto-hint').classList.remove('show');
+
+      // Phase 3: 时间线卡片出现
+      setState('<span class="phase-tag">③</span>立场时间线卡片打开');
+      $('empty-hint').classList.add('hide');
+      $('card').classList.add('show');
+      await sleep(700);
+
+      // Phase 4: 三个视频依次出现
+      setState('<span class="phase-tag">④</span>三个历史视频依次浮出 · 用引用还原他原话');
+      $('v23').classList.add('show');
+      await sleep(900);
+      $('pivot1').classList.add('show');
+      await sleep(400);
+      $('v24').classList.add('show');
+      await sleep(900);
+      $('pivot2').classList.add('show');
+      await sleep(400);
+      $('v25').classList.add('show');
+      await sleep(900);
+
+      // Phase 5: insight
+      setState('<span class="phase-tag">⑤</span>Copilot 给出判断 · 不只是事实,是分析');
+      $('insight').classList.add('show');
+      $('task-orb').classList.remove('thinking');
+      $('task-label').textContent = '已完成';
+
+      await sleep(1500);
+      setState('<span class="phase-tag">✓</span>跨时间观点追溯 · 让你看清这个 youtuber 是分析师还是风向标');
+
+      playLabel.textContent = '↺ 重播';
+      playBtn.disabled = false;
+    }
+
+    playBtn.addEventListener('click', runDemo);
+    reset();
+  </script>
+</body>
+</html>

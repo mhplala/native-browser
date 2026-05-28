@@ -1,0 +1,1315 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <title>Canvas Flow — 用户旅程动画</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg-desktop: linear-gradient(135deg, #d4dff0 0%, #ead5dd 50%, #d0e1d6 100%);
+      --bg-window-solid: #ffffff;
+      --bg-toolbar: rgba(245, 246, 248, 0.85);
+      --bg-sidebar: rgba(250, 250, 253, 0.88);
+      --bg-card: rgba(255, 255, 255, 0.95);
+      --text-primary: #1d1d1f;
+      --text-secondary: #6e6e73;
+      --text-tertiary: #a1a1a6;
+      --accent: #007aff;
+      --copilot-grad: linear-gradient(135deg, #7c3aed, #ec4899);
+      --copilot-purple: #7c3aed;
+      --copilot-pink: #ec4899;
+      --copilot-glow: rgba(124, 58, 237, 0.35);
+      --citation-bg: linear-gradient(135deg, #fef3c7, #fde68a);
+      --citation-text: #78350f;
+      --shadow-window: 0 30px 80px rgba(0,0,0,0.25), 0 0 0 0.5px rgba(0,0,0,0.1);
+      --shadow-card: 0 2px 8px rgba(0,0,0,0.04), 0 0 0 0.5px rgba(0,0,0,0.06);
+      --shadow-card-hover: 0 8px 24px rgba(0,0,0,0.08), 0 0 0 0.5px rgba(0,0,0,0.08);
+      --sidebar-w: 440px;
+    }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", sans-serif;
+      background: var(--bg-desktop);
+      min-height: 100vh;
+      padding: 24px;
+      color: var(--text-primary);
+      -webkit-font-smoothing: antialiased;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 14px;
+    }
+
+    /* Demo Controls */
+    .demo-controls {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+    }
+    .play-btn {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      border: none;
+      background: var(--copilot-grad);
+      color: white;
+      padding: 10px 22px;
+      border-radius: 999px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      box-shadow: 0 6px 20px var(--copilot-glow);
+      font-family: inherit;
+      transition: transform 0.15s;
+    }
+    .play-btn:hover { transform: translateY(-1px); }
+    .play-btn:disabled { opacity: 0.5; cursor: wait; }
+    .demo-state {
+      font-size: 12px;
+      color: var(--text-secondary);
+      min-width: 320px;
+      text-align: center;
+    }
+    .phase-tag {
+      display: inline-block;
+      background: var(--copilot-grad);
+      color: white;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 10px;
+      font-weight: 700;
+      margin-right: 6px;
+    }
+
+    /* Browser */
+    .browser-window {
+      width: 1320px;
+      max-width: 100%;
+      height: 820px;
+      background: var(--bg-window-solid);
+      border-radius: 12px;
+      overflow: hidden;
+      box-shadow: var(--shadow-window);
+      display: flex;
+      flex-direction: column;
+      position: relative;
+    }
+    .window-chrome {
+      background: var(--bg-toolbar);
+      backdrop-filter: blur(20px);
+      border-bottom: 0.5px solid rgba(0,0,0,0.1);
+    }
+    .titlebar { display: flex; align-items: center; padding: 10px 14px 4px; gap: 14px; }
+    .traffic-lights { display: flex; gap: 8px; }
+    .light { width: 12px; height: 12px; border-radius: 50%; }
+    .light.red { background: #ff5f57; }
+    .light.yellow { background: #febc2e; }
+    .light.green { background: #28c840; }
+    .tabs { display: flex; flex: 1; gap: 2px; }
+    .tab {
+      padding: 6px 12px;
+      border-radius: 8px;
+      font-size: 12px;
+      max-width: 220px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      background: white;
+      color: var(--text-primary);
+      box-shadow: 0 1px 3px rgba(0,0,0,0.08);
+    }
+    .tab .favicon { width: 12px; height: 12px; border-radius: 3px; background: #007aff; }
+    .toolbar { display: flex; align-items: center; gap: 6px; padding: 6px 14px 10px; }
+    .toolbar-btn {
+      border: none; background: transparent;
+      width: 28px; height: 28px;
+      border-radius: 6px;
+      font-size: 13px;
+      color: var(--text-secondary);
+      cursor: pointer;
+      font-family: inherit;
+    }
+    .address-bar {
+      flex: 1;
+      background: rgba(255, 255, 255, 0.7);
+      padding: 6px 14px;
+      border-radius: 8px;
+      font-size: 12px;
+      color: var(--text-secondary);
+      border: 0.5px solid rgba(0,0,0,0.08);
+    }
+
+    .browser-body {
+      flex: 1;
+      display: flex;
+      position: relative;
+      overflow: hidden;
+    }
+
+    /* PAGE */
+    .page-area {
+      flex: 1;
+      overflow-y: auto;
+      padding: 32px 56px;
+      position: relative;
+    }
+    .article {
+      max-width: 720px;
+      margin: 0 auto;
+    }
+    .article h1 {
+      font-size: 24px;
+      line-height: 1.35;
+      margin-bottom: 8px;
+    }
+    .article .meta {
+      font-size: 12.5px;
+      color: var(--text-tertiary);
+      margin-bottom: 22px;
+    }
+    .article h2 {
+      font-size: 17px;
+      margin-top: 26px;
+      margin-bottom: 10px;
+    }
+    .article p {
+      font-size: 13.5px;
+      line-height: 1.78;
+      color: #3a3a3c;
+      margin-bottom: 12px;
+      transition: background 0.3s, padding 0.3s, margin 0.3s;
+      padding: 2px 0;
+      border-left: 2px solid transparent;
+    }
+    .article p[data-anchor].linked {
+      background: linear-gradient(90deg, rgba(124,58,237,0.08), rgba(236,72,153,0.04));
+      border-left-color: var(--copilot-purple);
+      padding-left: 10px;
+      margin-left: -12px;
+    }
+
+    /* SIDEBAR */
+    .sidebar {
+      width: var(--sidebar-w);
+      background: var(--bg-sidebar);
+      backdrop-filter: blur(40px) saturate(180%);
+      -webkit-backdrop-filter: blur(40px) saturate(180%);
+      border-left: 0.5px solid rgba(0,0,0,0.1);
+      display: flex;
+      flex-direction: column;
+      flex-shrink: 0;
+    }
+
+    /* Status Bar */
+    .status-bar {
+      padding: 12px 14px;
+      border-bottom: 0.5px solid rgba(0,0,0,0.06);
+      background: linear-gradient(180deg, rgba(124,58,237,0.04), transparent);
+    }
+    .status-task {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+    .task-orb {
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: var(--copilot-grad);
+      box-shadow: 0 0 10px var(--copilot-glow);
+      animation: orbBreath 3.5s ease infinite;
+      flex-shrink: 0;
+    }
+    .task-orb.thinking {
+      animation: orbThink 1s ease infinite;
+    }
+    @keyframes orbBreath {
+      0%, 100% { box-shadow: 0 0 8px var(--copilot-glow); }
+      50% { box-shadow: 0 0 14px var(--copilot-glow), 0 0 6px rgba(236,72,153,0.3); }
+    }
+    @keyframes orbThink {
+      0%, 100% { transform: scale(1); box-shadow: 0 0 8px var(--copilot-glow); }
+      50% { transform: scale(1.2); box-shadow: 0 0 20px var(--copilot-glow), 0 0 8px var(--copilot-pink); }
+    }
+    .task-info { flex: 1; min-width: 0; }
+    .task-label {
+      font-size: 10px;
+      color: var(--text-tertiary);
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+    }
+    .task-name {
+      font-size: 13.5px;
+      font-weight: 700;
+      color: var(--text-primary);
+      line-height: 1.3;
+    }
+    .status-context {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .ctx-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 9px;
+      background: white;
+      border-radius: 999px;
+      font-size: 10.5px;
+      color: var(--text-secondary);
+      border: 0.5px solid rgba(0,0,0,0.06);
+      transition: all 0.3s;
+    }
+    .ctx-pill strong {
+      color: var(--text-primary);
+      font-weight: 600;
+    }
+    .ctx-pill.new {
+      background: var(--copilot-grad);
+      color: white;
+      border-color: transparent;
+      animation: pillNew 0.5s ease;
+    }
+    .ctx-pill.new strong { color: white; }
+    @keyframes pillNew {
+      0% { transform: scale(0.8); opacity: 0; }
+      60% { transform: scale(1.1); }
+      100% { transform: scale(1); opacity: 1; }
+    }
+
+    /* Canvas */
+    .canvas {
+      flex: 1;
+      overflow-y: auto;
+      padding: 14px 14px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      position: relative;
+    }
+
+    .empty-hint {
+      padding: 18px 14px;
+      background: linear-gradient(135deg, rgba(124,58,237,0.04), rgba(236,72,153,0.02));
+      border: 0.5px dashed rgba(124,58,237,0.2);
+      border-radius: 12px;
+      font-size: 11.5px;
+      color: var(--text-secondary);
+      line-height: 1.6;
+      text-align: center;
+      transition: opacity 0.3s;
+    }
+    .empty-hint.hide { display: none; }
+    .empty-hint strong { color: var(--copilot-purple); }
+
+    /* Card 基础 */
+    .card {
+      background: var(--bg-card);
+      border-radius: 14px;
+      box-shadow: var(--shadow-card);
+      overflow: hidden;
+      opacity: 0;
+      transform: translateY(-16px) scale(0.97);
+      max-height: 0;
+      margin-top: 0;
+      transition: opacity 0.5s ease, transform 0.5s ease, max-height 0.5s ease, margin 0.5s ease;
+      pointer-events: none;
+    }
+    .card.show {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+      max-height: 600px;
+      pointer-events: auto;
+    }
+    .card-head {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 12px 6px;
+    }
+    .card-icon {
+      width: 22px; height: 22px;
+      border-radius: 6px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 12px;
+      flex-shrink: 0;
+      color: white;
+    }
+    .card-icon.outline { background: linear-gradient(135deg, #16a34a, #15803d); }
+    .card-icon.related { background: linear-gradient(135deg, #ec4899, #be185d); }
+    .card-icon.compare { background: linear-gradient(135deg, #0ea5e9, #2563eb); }
+    .card-icon.recommend { background: var(--copilot-grad); }
+    .card-title {
+      flex: 1;
+      font-size: 12.5px;
+      font-weight: 700;
+      color: var(--text-primary);
+      line-height: 1.3;
+      opacity: 0;
+      transition: opacity 0.3s;
+    }
+    .card-title.streamed { opacity: 1; }
+    .card-actions {
+      display: flex;
+      gap: 0;
+      opacity: 0;
+      transition: opacity 0.2s;
+    }
+    .card:hover .card-actions,
+    .card.show-actions .card-actions {
+      opacity: 1;
+    }
+    .card-actions button {
+      border: none;
+      background: transparent;
+      width: 24px; height: 24px;
+      border-radius: 5px;
+      cursor: pointer;
+      color: var(--text-secondary);
+      font-size: 11px;
+      font-family: inherit;
+    }
+    .card-actions button.pinned-state {
+      background: rgba(124,58,237,0.14);
+      color: var(--copilot-purple);
+    }
+    .card-query {
+      padding: 0 12px 8px;
+      font-size: 10.5px;
+      color: var(--text-tertiary);
+      font-style: italic;
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      opacity: 0;
+      transition: opacity 0.3s;
+    }
+    .card-query.streamed { opacity: 1; }
+    .card-query::before { content: "↳"; opacity: 0.7; }
+    .card-body {
+      padding: 0 12px 12px;
+      font-size: 13px;
+      line-height: 1.6;
+      color: var(--text-primary);
+    }
+
+    /* Outline */
+    .outline-list { display: flex; flex-direction: column; gap: 2px; }
+    .outline-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 8px;
+      padding: 5px 4px;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 12.5px;
+      opacity: 0;
+      transform: translateX(-8px);
+      transition: opacity 0.3s, transform 0.3s;
+    }
+    .outline-item.streamed {
+      opacity: 1;
+      transform: translateX(0);
+    }
+    .outline-item:hover { background: rgba(0,0,0,0.04); }
+    .outline-num {
+      color: var(--copilot-purple);
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      min-width: 18px;
+    }
+    .outline-text { flex: 1; line-height: 1.5; }
+    .outline-time { font-size: 10px; color: var(--text-tertiary); }
+
+    /* Related */
+    .related-list { display: flex; flex-direction: column; gap: 6px; }
+    .related-item {
+      display: flex;
+      gap: 8px;
+      padding: 6px;
+      border-radius: 8px;
+      cursor: pointer;
+      align-items: flex-start;
+      opacity: 0;
+      transform: translateX(-8px);
+      transition: opacity 0.3s, transform 0.3s;
+    }
+    .related-item.streamed {
+      opacity: 1;
+      transform: translateX(0);
+    }
+    .related-item:hover { background: rgba(0,0,0,0.04); }
+    .related-favicon {
+      width: 26px; height: 26px;
+      border-radius: 6px;
+      flex-shrink: 0;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 11px; color: white; font-weight: 700;
+    }
+    .ri-title {
+      font-size: 12px; font-weight: 500;
+      color: var(--text-primary);
+      line-height: 1.4;
+    }
+    .ri-meta { font-size: 10px; color: var(--text-tertiary); margin-top: 1px; }
+
+    /* Compare table */
+    .compare-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12px;
+    }
+    .compare-table th {
+      text-align: left;
+      padding: 7px 8px;
+      background: rgba(0,0,0,0.03);
+      border-bottom: 0.5px solid rgba(0,0,0,0.06);
+      color: var(--text-secondary);
+      font-weight: 600;
+      font-size: 10.5px;
+      opacity: 0;
+      transition: opacity 0.3s;
+    }
+    .compare-table th.streamed { opacity: 1; }
+    .compare-table td {
+      padding: 7px 8px;
+      border-bottom: 0.5px solid rgba(0,0,0,0.04);
+      font-size: 12px;
+    }
+    .compare-table tbody tr {
+      opacity: 0;
+      transform: translateX(-6px);
+      transition: opacity 0.3s, transform 0.3s;
+    }
+    .compare-table tbody tr.streamed {
+      opacity: 1;
+      transform: translateX(0);
+    }
+    .compare-table .best {
+      color: #16a34a;
+      font-weight: 600;
+    }
+
+    /* Recommend */
+    .card.recommend-card {
+      background: linear-gradient(135deg, rgba(124,58,237,0.05), rgba(236,72,153,0.03)), white;
+      border: 0.5px solid rgba(124,58,237,0.15);
+    }
+    .card.recommend-card.pinned {
+      border-color: var(--copilot-purple);
+      box-shadow: 0 4px 14px var(--copilot-glow);
+    }
+    .card.recommend-card.pinned::before {
+      content: "📌 已 pin · 永久置顶";
+      display: block;
+      background: var(--copilot-grad);
+      color: white;
+      padding: 4px 12px;
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.03em;
+    }
+    .recommend-conclusion {
+      font-size: 13.5px;
+      font-weight: 600;
+      line-height: 1.5;
+      color: var(--text-primary);
+      opacity: 0;
+      transition: opacity 0.4s;
+    }
+    .recommend-conclusion.streamed { opacity: 1; }
+    .recommend-conclusion strong { color: var(--copilot-purple); }
+    .recommend-because {
+      margin-top: 8px;
+      padding: 8px 10px;
+      background: rgba(255,255,255,0.7);
+      border-radius: 8px;
+      font-size: 11.5px;
+      color: var(--text-secondary);
+      line-height: 1.5;
+      opacity: 0;
+      transition: opacity 0.4s;
+    }
+    .recommend-because.streamed { opacity: 1; }
+
+    /* Cite link */
+    .cite-link {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      background: var(--citation-bg);
+      color: var(--citation-text);
+      min-width: 16px;
+      height: 16px;
+      padding: 0 5px;
+      border-radius: 6px;
+      font-size: 10px;
+      font-weight: 700;
+      margin-left: 3px;
+      cursor: pointer;
+      vertical-align: super;
+      line-height: 1;
+      transition: transform 0.15s;
+    }
+    .cite-link:hover { transform: scale(1.15); }
+
+    /* Input Zone */
+    .input-zone {
+      border-top: 0.5px solid rgba(0,0,0,0.06);
+      padding: 10px 14px 12px;
+      background: rgba(255, 255, 255, 0.6);
+      flex-shrink: 0;
+    }
+    .mode-chips {
+      display: flex;
+      gap: 4px;
+      margin-bottom: 8px;
+    }
+    .mode-chip {
+      border: 0.5px solid rgba(0,0,0,0.08);
+      background: white;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 10.5px;
+      color: var(--text-secondary);
+      cursor: pointer;
+      font-family: inherit;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      transition: all 0.25s;
+    }
+    .mode-chip.active {
+      background: var(--copilot-grad);
+      color: white;
+      border-color: transparent;
+      font-weight: 600;
+    }
+    .mode-chip.highlight {
+      animation: chipHighlight 0.6s ease;
+    }
+    @keyframes chipHighlight {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.08); box-shadow: 0 0 16px var(--copilot-glow); }
+    }
+    .input-row {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+    }
+    .input-row input {
+      flex: 1;
+      border: 0.5px solid transparent;
+      background: rgba(0,0,0,0.04);
+      padding: 10px 12px;
+      border-radius: 10px;
+      font-size: 13px;
+      outline: none;
+      font-family: inherit;
+      transition: all 0.2s;
+    }
+    .input-row input.typing {
+      background: white;
+      border-color: var(--copilot-purple);
+      box-shadow: 0 0 0 3px rgba(124,58,237,0.1);
+    }
+    .send-btn {
+      border: none;
+      background: var(--copilot-grad);
+      color: white;
+      width: 38px;
+      height: 38px;
+      border-radius: 10px;
+      cursor: pointer;
+      font-family: inherit;
+      font-size: 14px;
+    }
+    .input-meta {
+      display: flex;
+      justify-content: space-between;
+      font-size: 10px;
+      color: var(--text-tertiary);
+      margin-top: 6px;
+      padding: 0 4px;
+    }
+    .input-meta .model::before {
+      content: "● ";
+      color: #28c840;
+    }
+
+    /* Ghost Cursor */
+    .ghost-cursor {
+      position: absolute;
+      width: 18px;
+      height: 18px;
+      pointer-events: none;
+      z-index: 1000;
+      transition: top 0.7s cubic-bezier(0.4, 0, 0.2, 1), left 0.7s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.2s;
+      opacity: 0;
+    }
+    .ghost-cursor.show { opacity: 1; }
+    .ghost-cursor svg {
+      width: 100%; height: 100%;
+      filter: drop-shadow(0 2px 4px rgba(0,0,0,0.3));
+    }
+    .click-ripple {
+      position: absolute;
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      border: 2px solid var(--copilot-purple);
+      pointer-events: none;
+      z-index: 999;
+      animation: ripple 0.7s ease-out;
+      transform: translate(-50%, -50%);
+    }
+    @keyframes ripple {
+      from { width: 6px; height: 6px; opacity: 1; }
+      to { width: 50px; height: 50px; opacity: 0; }
+    }
+
+    /* Connection SVG */
+    .connection-svg {
+      position: absolute;
+      top: 0; left: 0;
+      width: 100%; height: 100%;
+      pointer-events: none;
+      z-index: 50;
+    }
+    .connection-path {
+      fill: none;
+      stroke: var(--copilot-purple);
+      stroke-width: 2;
+      stroke-dasharray: 4 4;
+      opacity: 0;
+      transition: opacity 0.25s;
+      filter: drop-shadow(0 0 4px var(--copilot-glow));
+    }
+    .connection-path.show {
+      opacity: 0.65;
+      animation: dash 1s linear infinite;
+    }
+    @keyframes dash {
+      to { stroke-dashoffset: -16; }
+    }
+
+    /* Card "thinking" placeholder shimmer */
+    .card.thinking {
+      background: linear-gradient(90deg, rgba(0,0,0,0.02), rgba(124,58,237,0.06), rgba(0,0,0,0.02));
+      background-size: 200% 100%;
+      animation: shimmer 1.5s linear infinite;
+    }
+    @keyframes shimmer {
+      0% { background-position: 200% 0; }
+      100% { background-position: -200% 0; }
+    }
+
+    .design-note {
+      font-size: 11.5px;
+      color: rgba(0,0,0,0.5);
+      max-width: 880px;
+      text-align: center;
+      line-height: 1.7;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="demo-controls">
+    <button class="play-btn" id="play-btn">
+      <span>▶</span><span id="play-label">播放 Canvas 完整流程</span>
+    </button>
+    <div class="demo-state" id="state-text">就绪 · 共 6 个阶段 · 约 30 秒</div>
+  </div>
+
+  <div class="browser-window">
+
+    <svg class="connection-svg" id="conn-svg">
+      <path class="connection-path" id="conn-path" d="" />
+    </svg>
+
+    <div class="window-chrome">
+      <div class="titlebar">
+        <div class="traffic-lights">
+          <span class="light red"></span>
+          <span class="light yellow"></span>
+          <span class="light green"></span>
+        </div>
+        <div class="tabs">
+          <div class="tab"><span class="favicon"></span>大模型微调:LoRA 与 QLoRA</div>
+        </div>
+      </div>
+      <div class="toolbar">
+        <button class="toolbar-btn">‹</button>
+        <button class="toolbar-btn">›</button>
+        <button class="toolbar-btn">↻</button>
+        <div class="address-bar">example.com/blog/lora-qlora-guide</div>
+        <button class="toolbar-btn">★</button>
+        <button class="toolbar-btn">📖</button>
+      </div>
+    </div>
+
+    <div class="browser-body">
+
+      <div class="page-area">
+        <article class="article">
+          <h1>大模型微调:从 LoRA 到 QLoRA 的完整指南</h1>
+          <div class="meta">作者: AI 实验室 · 2026 年 3 月 · 阅读时长 8 分钟</div>
+
+          <p data-anchor="p1">过去两年,大模型微调技术经历了快速演进。从早期的全参数微调,到 Adapter、Prefix Tuning,再到目前最流行的 LoRA 和 QLoRA,微调成本不断下降。</p>
+
+          <h2>LoRA 的核心思想</h2>
+          <p data-anchor="p2">LoRA 通过在原模型权重上引入低秩矩阵分解,只训练这个小型的"增量"。这让显存占用大幅降低,通常可以减少 60-80%。</p>
+
+          <p data-anchor="p3">这种方法对于消费级 GPU(如 RTX 4090)非常友好,即使在单卡环境下也能完成 7B 甚至 13B 模型的微调。</p>
+
+          <h2>QLoRA:更进一步的量化</h2>
+          <p data-anchor="p4">QLoRA 在 LoRA 基础上引入 4-bit NormalFloat 量化。65B 的 LLaMA 模型可以在单张 48GB 显卡上微调。</p>
+
+          <p data-anchor="p5">但量化也带来了精度损失的隐忧。QLoRA 在大多数任务上与 LoRA 性能相当,只在少数复杂推理任务上有 1-2% 的差距。</p>
+        </article>
+      </div>
+
+      <!-- Ghost cursor -->
+      <div class="ghost-cursor" id="cursor">
+        <svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+          <path d="M5 2 L19 14 L12 14 L15 22 L11 24 L8 16 L5 19 Z" fill="white" stroke="#333" stroke-width="1.5" stroke-linejoin="round"/>
+        </svg>
+      </div>
+
+      <aside class="sidebar">
+
+        <!-- Status Bar -->
+        <div class="status-bar">
+          <div class="status-task">
+            <div class="task-orb" id="task-orb"></div>
+            <div class="task-info">
+              <div class="task-label" id="task-label">阅读中</div>
+              <div class="task-name" id="task-name">大模型微调指南</div>
+            </div>
+          </div>
+          <div class="status-context">
+            <span class="ctx-pill"><span>📄</span><strong>1</strong> Tab</span>
+            <span class="ctx-pill" id="ctx-related"><span>📚</span><strong>12</strong> 条相关</span>
+            <span class="ctx-pill" id="ctx-cards" style="display:none"><span>🎨</span><strong>0</strong> 张卡片</span>
+          </div>
+        </div>
+
+        <!-- Canvas -->
+        <div class="canvas" id="canvas">
+
+          <div class="empty-hint" id="empty-hint">
+            ✨ Copilot 正在分析当前页面...<br>
+            <strong>结构化卡片</strong>很快出现在这里
+          </div>
+
+          <!-- Card: 推荐 (后出现) -->
+          <div class="card recommend-card" id="card-recommend">
+            <div class="card-head">
+              <div class="card-icon recommend">🎯</div>
+              <div class="card-title">给你的建议</div>
+              <div class="card-actions">
+                <button class="pin-btn" title="pin">📌</button>
+                <button title="全屏">⛶</button>
+                <button title="更多">⋯</button>
+              </div>
+            </div>
+            <div class="card-query">"我 RTX 4090 该选哪个?"</div>
+            <div class="card-body">
+              <div class="recommend-conclusion">
+                你的 4090 (24GB),7B 用 <strong>LoRA</strong>,13B-30B 用 <strong>QLoRA</strong> <span class="cite-link" data-anchor="p3">3</span>
+              </div>
+              <div class="recommend-because">
+                <strong>为什么</strong>:文章里提到 RTX 4090 是 LoRA 微调 7-13B 的"甜点配置"<span class="cite-link" data-anchor="p3">3</span>;30B+ 即使加 LoRA 也吃光显存,必须 QLoRA 的 4-bit 量化 <span class="cite-link" data-anchor="p4">4</span>。
+              </div>
+            </div>
+          </div>
+
+          <!-- Card: 对比表 (用户问) -->
+          <div class="card" id="card-compare">
+            <div class="card-head">
+              <div class="card-icon compare">📊</div>
+              <div class="card-title">LoRA vs QLoRA · 对比表</div>
+              <div class="card-actions">
+                <button title="pin">📌</button>
+                <button title="全屏">⛶</button>
+                <button title="更多">⋯</button>
+              </div>
+            </div>
+            <div class="card-query">"对比 LoRA 和 QLoRA"</div>
+            <div class="card-body">
+              <table class="compare-table">
+                <thead>
+                  <tr>
+                    <th>维度</th>
+                    <th>LoRA</th>
+                    <th>QLoRA</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td>显存占用</td>
+                    <td>减少 60-80%</td>
+                    <td class="best">减少 87%+</td>
+                  </tr>
+                  <tr>
+                    <td>最大模型</td>
+                    <td>30B (80G)</td>
+                    <td class="best">65B (48G) <span class="cite-link" data-anchor="p4">4</span></td>
+                  </tr>
+                  <tr>
+                    <td>性能保真</td>
+                    <td class="best">100%</td>
+                    <td>98-99% <span class="cite-link" data-anchor="p5">5</span></td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- Card: 文章大纲 (被动) -->
+          <div class="card" id="card-outline">
+            <div class="card-head">
+              <div class="card-icon outline">📋</div>
+              <div class="card-title">文章大纲</div>
+              <div class="card-actions">
+                <button title="pin">📌</button>
+                <button title="全屏">⛶</button>
+                <button title="更多">⋯</button>
+              </div>
+            </div>
+            <div class="card-query">自动生成 · 阅读时长 8 分钟</div>
+            <div class="card-body">
+              <div class="outline-list">
+                <div class="outline-item">
+                  <span class="outline-num">1</span>
+                  <span class="outline-text">微调技术演进史</span>
+                  <span class="outline-time">1 min</span>
+                </div>
+                <div class="outline-item">
+                  <span class="outline-num">2</span>
+                  <span class="outline-text">LoRA 核心思想</span>
+                  <span class="outline-time">2 min</span>
+                </div>
+                <div class="outline-item">
+                  <span class="outline-num">3</span>
+                  <span class="outline-text">QLoRA 量化技术</span>
+                  <span class="outline-time">3 min</span>
+                </div>
+                <div class="outline-item">
+                  <span class="outline-num">4</span>
+                  <span class="outline-text">何时选哪个</span>
+                  <span class="outline-time">2 min</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Card: 关联 (被动) -->
+          <div class="card" id="card-related">
+            <div class="card-head">
+              <div class="card-icon related">🌐</div>
+              <div class="card-title">你之前还看过</div>
+              <div class="card-actions">
+                <button title="pin">📌</button>
+                <button title="全屏">⛶</button>
+                <button title="更多">⋯</button>
+              </div>
+            </div>
+            <div class="card-query">知识库关联 · 3 条</div>
+            <div class="card-body">
+              <div class="related-list">
+                <div class="related-item">
+                  <div class="related-favicon" style="background:linear-gradient(135deg,#1da1f2,#0f6bb8)">📄</div>
+                  <div>
+                    <div class="ri-title">QLoRA 原始论文</div>
+                    <div class="ri-meta">arxiv.org · 5 分钟前</div>
+                  </div>
+                </div>
+                <div class="related-item">
+                  <div class="related-favicon" style="background:linear-gradient(135deg,#fa541c,#c43d10)">知</div>
+                  <div>
+                    <div class="ri-title">RTX 4090 微调实战</div>
+                    <div class="ri-meta">知乎 · 上周</div>
+                  </div>
+                </div>
+                <div class="related-item">
+                  <div class="related-favicon" style="background:linear-gradient(135deg,#52c41a,#389e0d)">G</div>
+                  <div>
+                    <div class="ri-title">PEFT 库源码分析</div>
+                    <div class="ri-meta">GitHub · 2 周前</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+        </div>
+
+        <div class="input-zone">
+          <div class="mode-chips">
+            <button class="mode-chip active" id="chip-quick">💬 Quick Ask</button>
+            <button class="mode-chip" id="chip-make">📋 Make Card</button>
+            <button class="mode-chip" id="chip-research">🔬 Research</button>
+          </div>
+          <div class="input-row">
+            <input id="cmd-input" placeholder="问 Copilot,或要它做什么..." />
+            <button class="send-btn" id="send-btn">↑</button>
+          </div>
+          <div class="input-meta">
+            <span class="model">Siku · doubao-pro</span>
+            <span id="cost-text">本次研究 ¥0.000</span>
+          </div>
+        </div>
+
+      </aside>
+
+    </div>
+  </div>
+
+  <div class="design-note">
+    完整演示 Canvas 主形态如何运作:<strong>Copilot 自动生成被动卡 → 用户提问选模式 → 卡片在 Canvas 顶部"长出来" → 跨边界连线交互 → 用户追问 → pin 关键卡</strong>
+  </div>
+
+  <script>
+    const $ = id => document.getElementById(id);
+    const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+    const playBtn = $('play-btn');
+    const playLabel = $('play-label');
+    const state = $('state-text');
+    const cursor = $('cursor');
+    const browserBody = document.querySelector('.browser-body');
+
+    // 引用元素
+    const taskOrb = $('task-orb');
+    const taskLabel = $('task-label');
+    const taskName = $('task-name');
+    const ctxCards = $('ctx-cards');
+    const emptyHint = $('empty-hint');
+    const cardOutline = $('card-outline');
+    const cardRelated = $('card-related');
+    const cardCompare = $('card-compare');
+    const cardRecommend = $('card-recommend');
+    const cmdInput = $('cmd-input');
+    const chipQuick = $('chip-quick');
+    const chipMake = $('chip-make');
+    const sendBtn = $('send-btn');
+    const costText = $('cost-text');
+    const path = $('conn-path');
+
+    function setState(html) {
+      state.innerHTML = html;
+    }
+
+    function moveCursorTo(el, offsetX = 6, offsetY = 6) {
+      const bRect = browserBody.getBoundingClientRect();
+      const r = el.getBoundingClientRect();
+      cursor.classList.add('show');
+      cursor.style.left = (r.left - bRect.left + offsetX) + 'px';
+      cursor.style.top = (r.top - bRect.top + offsetY) + 'px';
+    }
+    function hideCursor() { cursor.classList.remove('show'); }
+
+    function ripple(el) {
+      const bRect = browserBody.getBoundingClientRect();
+      const r = el.getBoundingClientRect();
+      const x = r.left + r.width / 2 - bRect.left;
+      const y = r.top + r.height / 2 - bRect.top;
+      const rip = document.createElement('div');
+      rip.className = 'click-ripple';
+      rip.style.left = x + 'px';
+      rip.style.top = y + 'px';
+      browserBody.appendChild(rip);
+      setTimeout(() => rip.remove(), 800);
+    }
+
+    async function typeInto(input, text, perChar = 60) {
+      input.classList.add('typing');
+      input.value = '';
+      for (let i = 0; i < text.length; i++) {
+        input.value += text[i];
+        await sleep(perChar);
+      }
+    }
+
+    function showCard(card) {
+      card.classList.add('show');
+    }
+    async function streamCardContent(card, items, delay = 200) {
+      // 标题、query 先现
+      card.querySelector('.card-title')?.classList.add('streamed');
+      await sleep(150);
+      card.querySelector('.card-query')?.classList.add('streamed');
+      await sleep(150);
+      for (const el of items) {
+        el.classList.add('streamed');
+        await sleep(delay);
+      }
+    }
+
+    function showConnection(citeEl, anchorId) {
+      const para = document.querySelector(`[data-anchor="${anchorId}"]`);
+      if (!para) return;
+      para.classList.add('linked');
+      const bRect = browserBody.getBoundingClientRect();
+      const pRect = para.getBoundingClientRect();
+      const cRect = citeEl.getBoundingClientRect();
+      const x1 = pRect.right - bRect.left;
+      const y1 = pRect.top - bRect.top + pRect.height / 2;
+      const x2 = cRect.left - bRect.left;
+      const y2 = cRect.top - bRect.top + cRect.height / 2;
+      const midX = (x1 + x2) / 2;
+      path.setAttribute('d', `M ${x1} ${y1} C ${midX} ${y1}, ${midX} ${y2}, ${x2} ${y2}`);
+      path.classList.add('show');
+    }
+    function hideConnection() {
+      path.classList.remove('show');
+      document.querySelectorAll('.article p.linked').forEach(p => p.classList.remove('linked'));
+    }
+
+    function reset() {
+      // Cards hide
+      [cardOutline, cardRelated, cardCompare, cardRecommend].forEach(c => {
+        c.classList.remove('show', 'pinned', 'show-actions');
+        c.querySelector('.card-title')?.classList.remove('streamed');
+        c.querySelector('.card-query')?.classList.remove('streamed');
+        c.querySelectorAll('.outline-item, .related-item, .compare-table tbody tr, .compare-table th, .recommend-conclusion, .recommend-because').forEach(el => el.classList.remove('streamed'));
+        c.querySelectorAll('.pin-btn').forEach(b => b.classList.remove('pinned-state'));
+      });
+      // Canvas order reset (move recommend to top, then compare, outline, related)
+      const canvas = $('canvas');
+      canvas.appendChild(emptyHint);
+      canvas.appendChild(cardOutline);
+      canvas.appendChild(cardRelated);
+      canvas.appendChild(cardCompare);
+      canvas.appendChild(cardRecommend);
+      emptyHint.classList.remove('hide');
+
+      // Reset input
+      cmdInput.value = '';
+      cmdInput.classList.remove('typing');
+      chipQuick.classList.add('active');
+      chipMake.classList.remove('active', 'highlight');
+      chipResearch.classList.remove('active', 'highlight');
+
+      // Status
+      taskOrb.classList.remove('thinking');
+      taskLabel.textContent = '阅读中';
+      taskName.textContent = '大模型微调指南';
+      ctxCards.style.display = 'none';
+      ctxCards.classList.remove('new');
+      costText.textContent = '本次研究 ¥0.000';
+
+      hideCursor();
+      hideConnection();
+    }
+
+    const chipResearch = $('chip-research');
+
+    async function phase1_autoCards() {
+      // Phase 1: Copilot 自动生成被动卡片
+      setState('<span class="phase-tag">PHASE 1</span>Copilot 自动分析当前页 · 生成被动卡片');
+      taskOrb.classList.add('thinking');
+      taskLabel.textContent = '分析中';
+      await sleep(800);
+
+      emptyHint.classList.add('hide');
+
+      // 大纲卡
+      showCard(cardOutline);
+      await sleep(350);
+      await streamCardContent(cardOutline, cardOutline.querySelectorAll('.outline-item'), 180);
+
+      // 关联卡
+      showCard(cardRelated);
+      await sleep(350);
+      await streamCardContent(cardRelated, cardRelated.querySelectorAll('.related-item'), 220);
+
+      taskOrb.classList.remove('thinking');
+      taskLabel.textContent = '已阅读';
+      ctxCards.style.display = 'inline-flex';
+      ctxCards.querySelector('strong').textContent = '2';
+      ctxCards.classList.add('new');
+      setTimeout(() => ctxCards.classList.remove('new'), 600);
+    }
+
+    async function phase2_userAsk() {
+      // Phase 2: 用户在底部输入框打字
+      setState('<span class="phase-tag">PHASE 2</span>用户在底部输入问题');
+      await sleep(400);
+      cmdInput.focus();
+      await typeInto(cmdInput, '对比 LoRA 和 QLoRA', 70);
+      await sleep(500);
+
+      // 切换到 Make Card 模式
+      setState('<span class="phase-tag">PHASE 2</span>用户选择 <strong>Make Card</strong> 模式 — 让答案变成卡片留下来');
+      chipQuick.classList.remove('active');
+      chipMake.classList.add('active', 'highlight');
+      await sleep(900);
+      chipMake.classList.remove('highlight');
+      await sleep(300);
+
+      // 点 send
+      moveCursorTo(sendBtn, 16, 16);
+      await sleep(500);
+      ripple(sendBtn);
+      cmdInput.classList.remove('typing');
+      await sleep(300);
+      hideCursor();
+    }
+
+    async function phase3_compareCard() {
+      // Phase 3: 对比表卡片 "长出来"
+      setState('<span class="phase-tag">PHASE 3</span>对比表卡片在 Canvas 顶部"长出来" · 旧卡片下移');
+      taskOrb.classList.add('thinking');
+
+      // 移到顶部
+      const canvas = $('canvas');
+      canvas.insertBefore(cardCompare, emptyHint.nextSibling);
+      cmdInput.value = '';
+
+      await sleep(300);
+      showCard(cardCompare);
+      await sleep(500);
+
+      // 标题 + query
+      cardCompare.querySelector('.card-title').classList.add('streamed');
+      await sleep(300);
+      cardCompare.querySelector('.card-query').classList.add('streamed');
+      await sleep(300);
+
+      // 表头
+      cardCompare.querySelectorAll('th').forEach(th => th.classList.add('streamed'));
+      await sleep(400);
+
+      // 一行行填表
+      const rows = cardCompare.querySelectorAll('tbody tr');
+      for (const row of rows) {
+        row.classList.add('streamed');
+        await sleep(400);
+      }
+
+      taskOrb.classList.remove('thinking');
+      ctxCards.querySelector('strong').textContent = '3';
+      costText.textContent = '本次研究 ¥0.006';
+    }
+
+    async function phase4_connection() {
+      // Phase 4: hover citation 演示连线
+      setState('<span class="phase-tag">PHASE 4</span>hover 卡片琥珀色角标 · 主页面段落高亮 + 紫色虚线连过去');
+      await sleep(500);
+
+      const cite = cardCompare.querySelector('.cite-link[data-anchor="p4"]');
+      moveCursorTo(cite, 8, 8);
+      await sleep(800);
+
+      showConnection(cite, 'p4');
+      await sleep(2400);
+
+      hideConnection();
+      hideCursor();
+    }
+
+    async function phase5_followUp() {
+      // Phase 5: 用户追问
+      setState('<span class="phase-tag">PHASE 5</span>用户追问 · 推荐卡推到顶部,前一张对比表自动下移');
+      await sleep(400);
+      cmdInput.focus();
+      await typeInto(cmdInput, '那我 RTX 4090 该选哪个?', 65);
+      await sleep(500);
+
+      moveCursorTo(sendBtn, 16, 16);
+      await sleep(400);
+      ripple(sendBtn);
+      cmdInput.classList.remove('typing');
+      await sleep(200);
+      hideCursor();
+
+      // 推荐卡到顶部
+      taskOrb.classList.add('thinking');
+      const canvas = $('canvas');
+      canvas.insertBefore(cardRecommend, emptyHint.nextSibling);
+      cmdInput.value = '';
+
+      await sleep(300);
+      showCard(cardRecommend);
+      await sleep(500);
+
+      cardRecommend.querySelector('.card-title').classList.add('streamed');
+      await sleep(250);
+      cardRecommend.querySelector('.card-query').classList.add('streamed');
+      await sleep(250);
+      cardRecommend.querySelector('.recommend-conclusion').classList.add('streamed');
+      await sleep(700);
+      cardRecommend.querySelector('.recommend-because').classList.add('streamed');
+
+      taskOrb.classList.remove('thinking');
+      ctxCards.querySelector('strong').textContent = '4';
+      costText.textContent = '本次研究 ¥0.014';
+    }
+
+    async function phase6_pin() {
+      // Phase 6: pin 这张推荐卡
+      setState('<span class="phase-tag">PHASE 6</span>推荐结论很重要 · 用户点 📌 让它永久置顶');
+      await sleep(400);
+
+      cardRecommend.classList.add('show-actions');
+      await sleep(400);
+
+      const pinBtn = cardRecommend.querySelector('.pin-btn');
+      moveCursorTo(pinBtn, 8, 8);
+      await sleep(800);
+      ripple(pinBtn);
+      await sleep(200);
+      cardRecommend.classList.add('pinned');
+      pinBtn.classList.add('pinned-state');
+      await sleep(1000);
+
+      cardRecommend.classList.remove('show-actions');
+      hideCursor();
+    }
+
+    async function phase7_done() {
+      setState('<span class="phase-tag">完成</span>✓ 4 张卡片 · 1 张已 pin · 用时约 28 秒');
+    }
+
+    async function runDemo() {
+      playBtn.disabled = true;
+      playLabel.textContent = '播放中...';
+      reset();
+      await sleep(600);
+
+      await phase1_autoCards();
+      await sleep(700);
+
+      await phase2_userAsk();
+      await sleep(500);
+
+      await phase3_compareCard();
+      await sleep(800);
+
+      await phase4_connection();
+      await sleep(500);
+
+      await phase5_followUp();
+      await sleep(800);
+
+      await phase6_pin();
+      await sleep(500);
+
+      await phase7_done();
+
+      playLabel.textContent = '↺ 重播';
+      playBtn.disabled = false;
+    }
+
+    playBtn.addEventListener('click', runDemo);
+
+    // 初始化
+    reset();
+  </script>
+</body>
+</html>

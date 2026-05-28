@@ -30,6 +30,22 @@
   <key>NSBluetoothAlwaysUsageDescription</key>
   <string>Used by the embedded Chromium engine.</string>
 
+  <!-- Required before LAContext / AuthenticationServices can present a
+       Touch ID prompt. Chromium triggers this path when a page calls
+       navigator.credentials.create() / .get() and the user picks the
+       platform authenticator (Touch ID + iCloud Passkeys). Without the
+       key, the prompt silently fails and the WebAuthn flow falls back
+       to "no platform authenticator available". -->
+  <key>NSFaceIDUsageDescription</key>
+  <string>Used to confirm passkey sign-ins.</string>
+
+  <!-- CoreLocation. Shown in the system prompt the first time we call
+       CLLocationManager.requestWhenInUseAuthorization() for the newtab
+       weather chip. Without this key the API silently fails (status stays
+       .notDetermined and no prompt ever appears). -->
+  <key>NSLocationWhenInUseUsageDescription</key>
+  <string>用于在新标签页显示你当前位置的天气。</string>
+
   <!-- Declare that we can handle http/https URLs. Required for macOS to
        even list us in Settings → Desktop & Dock → 默认浏览器, and for
        NSWorkspace.setDefaultApplication(...) to accept us. -->
@@ -56,5 +72,44 @@
        claims to open. -->
   <key>LSApplicationCategoryType</key>
   <string>public.app-category.developer-tools</string>
+
+  <!-- Document types we'll open when the user double-clicks a file or
+       picks NativeBrowser via "Open With". CFBundleURLTypes above covers
+       http(s) URL schemes; this covers actual files on disk + .webloc
+       shortcuts. 'Alternate' rank so we appear in the "Open With" list
+       without trying to steal .html away from Safari by default — the
+       user has to opt in per-file or globally via Get Info. -->
+  <key>CFBundleDocumentTypes</key>
+  <array>
+    <dict>
+      <key>CFBundleTypeName</key>
+      <string>HTML Document</string>
+      <key>CFBundleTypeRole</key>
+      <string>Viewer</string>
+      <key>LSHandlerRank</key>
+      <string>Alternate</string>
+      <key>LSItemContentTypes</key>
+      <array>
+        <string>public.html</string>
+        <string>public.xhtml</string>
+      </array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key>
+      <string>Web Location</string>
+      <key>CFBundleTypeRole</key>
+      <string>Viewer</string>
+      <key>LSHandlerRank</key>
+      <string>Alternate</string>
+      <key>LSItemContentTypes</key>
+      <array>
+        <!-- .webloc (Safari's URL shortcut), .url (Windows-style), and
+             generic URL bookmark — system serialises them all to one of
+             these UTIs depending on origin. -->
+        <string>com.apple.web-internet-location</string>
+        <string>public.url</string>
+      </array>
+    </dict>
+  </array>
 </dict>
 </plist>

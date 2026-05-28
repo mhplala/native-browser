@@ -272,17 +272,70 @@
       <span class="orb"></span>
       <span>Copilot Browser</span>
     </div>
-    <div class="sidebar-sub">设计稿汇总 · 7 屏</div>
+    <div class="sidebar-sub">设计稿汇总 · 13 屏</div>
   </div>
 
   <div class="sidebar-section">主形态</div>
   <div class="sidebar-list">
 
-    <div class="item" data-id="shell" data-file="copilot-shell.html" data-name="Shell · 主形态 + 覆层">
+    <div class="item" data-id="canvas-flow" data-file="copilot-canvas-flow.html" data-name="Canvas Flow · 用户旅程动画">
+      <div class="item-icon">▶</div>
+      <div>
+        <div class="item-name">Canvas Flow · 动画 <span class="tag anim">主推</span></div>
+        <div class="item-desc">6 阶段完整用户旅程</div>
+      </div>
+    </div>
+
+    <div class="item" data-id="canvas" data-file="copilot-canvas.html" data-name="Canvas · 研究画布">
+      <div class="item-icon">🎨</div>
+      <div>
+        <div class="item-name">Canvas · 静态 <span class="tag static">参考</span></div>
+        <div class="item-desc">卡片堆叠 + 跨边界连线</div>
+      </div>
+    </div>
+
+    <div class="item" data-id="shell" data-file="copilot-shell.html" data-name="Shell · 对话边栏(对比)">
       <div class="item-icon">📐</div>
       <div>
-        <div class="item-name">Shell · 最终方案 <span class="tag anim">6 态</span></div>
-        <div class="item-desc">右侧大边栏 + 4 种覆层</div>
+        <div class="item-name">Shell · 替代形态 <span class="tag static">对比</span></div>
+        <div class="item-desc">传统对话边栏 + 覆层</div>
+      </div>
+    </div>
+
+  </div>
+
+  <div class="sidebar-section">Use Cases · 实际场景</div>
+  <div class="sidebar-list">
+
+    <div class="item" data-id="case-lark" data-file="case-lark-doc.html" data-name="飞书文档 · 老板视角预演">
+      <div class="item-icon">📝</div>
+      <div>
+        <div class="item-name">飞书文档 <span class="tag anim">动画</span></div>
+        <div class="item-desc">老板视角预演 · 8 份历史</div>
+      </div>
+    </div>
+
+    <div class="item" data-id="case-youtube" data-file="case-youtube.html" data-name="YouTube · 他翻车了">
+      <div class="item-icon">📺</div>
+      <div>
+        <div class="item-name">YouTube <span class="tag anim">动画</span></div>
+        <div class="item-desc">立场翻车检测 · 跨时间</div>
+      </div>
+    </div>
+
+    <div class="item" data-id="case-gmail" data-file="case-gmail.html" data-name="Gmail · 潜台词翻译">
+      <div class="item-icon">📧</div>
+      <div>
+        <div class="item-name">Gmail <span class="tag anim">动画</span></div>
+        <div class="item-desc">潜台词翻译 · 关系健康度</div>
+      </div>
+    </div>
+
+    <div class="item" data-id="case-strat" data-file="case-stratechery.html" data-name="Stratechery · 拉 5 个声音">
+      <div class="item-icon">📖</div>
+      <div>
+        <div class="item-name">Stratechery <span class="tag anim">动画</span></div>
+        <div class="item-desc">5 个声音立场矩阵</div>
       </div>
     </div>
 
@@ -355,11 +408,11 @@
 <main class="main">
   <div class="topbar">
     <div class="crumb">
-      Copilot Browser / <strong id="crumb-name">Shell · 主形态 + 覆层</strong>
+      Copilot Browser / <strong id="crumb-name">Canvas Flow · 用户旅程动画</strong>
     </div>
     <div class="topbar-actions">
       <button class="top-btn">
-        <span class="file-name" id="file-name">copilot-shell.html</span>
+        <span class="file-name" id="file-name">copilot-canvas-flow.html</span>
       </button>
       <button class="top-btn" id="reload-btn">↻ 重载</button>
       <button class="top-btn" id="open-new-btn">↗ 新窗口</button>
@@ -370,7 +423,7 @@
     <div class="loading-overlay" id="loading">
       <div class="loading-orb"></div>
     </div>
-    <iframe id="preview-frame" src="copilot-shell.html"></iframe>
+    <iframe id="preview-frame" src="copilot-canvas-flow.html"></iframe>
   </div>
 </main>
 
@@ -414,7 +467,7 @@
   if (hash && document.querySelector(`.item[data-id="${hash}"]`)) {
     selectItem(hash, false);
   } else {
-    selectItem('shell', false);
+    selectItem('canvas-flow', false);
   }
 
   // 键盘导航

@@ -10,16 +10,25 @@
 
   <main class="page">
 
-    <!-- ───────── Hero: time + greeting ───────── -->
-    <header class="hero">
-      <div class="meta">
-        <span class="live" aria-hidden="true"></span>
-        <time id="clock"></time>
-        <span class="dot" aria-hidden="true"></span>
-        <span id="date"></span>
-      </div>
-      <h1 id="greet"></h1>
-    </header>
+    <!-- ───────── Hero: time + greeting + weather chip ───────── -->
+    <div class="hero-top">
+      <header class="hero">
+        <div class="meta">
+          <span class="live" aria-hidden="true"></span>
+          <time id="clock"></time>
+          <span class="dot" aria-hidden="true"></span>
+          <span id="date"></span>
+        </div>
+        <h1 id="greet"></h1>
+      </header>
+      <!-- Weather chip — empty until JS fetches /weather.json. The "授权
+           位置" fallback text is rendered by JS too so we don't ship
+           confusing static placeholder text in HTML. -->
+      <button type="button" class="chip" id="weatherChip" hidden>
+        <span class="chip-icon" id="weatherIcon">🌤</span>
+        <span id="weatherText">…</span>
+      </button>
+    </div>
 
     <!-- ───────── Search ───────── -->
     <section class="search-section">
@@ -456,6 +465,97 @@
       console.log("[newtab] action:", action);
     });
 
+    // ───── Weather chip ─────
+    // Two states:
+    //   • snapshot exists → show emoji + tempC (+ city as tooltip)
+    //   • snapshot is null → show "授权位置 →" prompt; clicking it triggers
+    //     POST /weather/refresh, which on Swift side may pop the system
+    //     CoreLocation auth dialog. We then poll /weather.json until the
+    //     snapshot file appears (or give up after ~12s).
+    const weatherChip = document.getElementById("weatherChip");
+    const weatherIcon = document.getElementById("weatherIcon");
+    const weatherText = document.getElementById("weatherText");
+    let weatherPollTimer = null;
+
+    async function loadWeather() {
+      try {
+        // Cache-bust so we always see the latest written snapshot.
+        const r = await fetch("app://newtab/weather.json?t=" + Date.now());
+        const snap = await r.json();
+        renderWeather(snap);
+      } catch (e) {
+        console.log("[weather] load failed:", e);
+        renderWeather(null);
+      }
+    }
+
+    function renderWeather(snap) {
+      weatherChip.hidden = false;
+      if (!snap) {
+        weatherIcon.textContent = "📍";
+        weatherText.textContent = "授权位置";
+        weatherChip.title = "点击授权 CoreLocation 以显示当前天气";
+        return;
+      }
+      weatherIcon.textContent = snap.icon || "🌤";
+      const temp = Math.round(snap.tempC);
+      weatherText.textContent = temp + "°";
+      weatherChip.title = snap.location
+        ? snap.location + " · 更新于 " + formatRelativeTime(snap.updatedAt)
+        : "更新于 " + formatRelativeTime(snap.updatedAt);
+    }
+
+    function formatRelativeTime(epochSeconds) {
+      const diff = Math.floor(Date.now() / 1000) - epochSeconds;
+      if (diff < 60) return "刚刚";
+      if (diff < 3600) return Math.floor(diff / 60) + " 分钟前";
+      if (diff < 86400) return Math.floor(diff / 3600) + " 小时前";
+      return Math.floor(diff / 86400) + " 天前";
+    }
+
+    weatherChip.addEventListener("click", async () => {
+      console.log("[weather] chip clicked → POST refresh");
+      // Trigger Swift to fetch (may pop auth dialog on first click).
+      // GET, not POST: CEF's CefResourceHandler for app:// schemes
+      // doesn't reliably surface POST requests — the scheme handler
+      // never sees them. GET works for all custom-scheme verbs.
+      // (The cache-bust query also forces Chromium to actually hit the
+      // network layer instead of serving from disk cache.)
+      try {
+        const r = await fetch("app://newtab/weather/refresh?t=" + Date.now());
+        console.log("[weather] refresh response status:", r.status);
+      } catch (e) {
+        console.log("[weather] refresh fetch failed:", e);
+      }
+      // Optimistically show a loading hint.
+      weatherIcon.textContent = "⏳";
+      weatherText.textContent = "加载中…";
+      // Poll for the snapshot — WeatherKit + reverse-geocode usually
+      // completes in 1–3s; 12s ceiling so we don't spin forever on
+      // denied / offline. Poll faster early, slower later.
+      if (weatherPollTimer) clearInterval(weatherPollTimer);
+      let attempts = 0;
+      const maxAttempts = 24;          // ~12s at 500ms interval
+      weatherPollTimer = setInterval(async () => {
+        attempts++;
+        try {
+          const r = await fetch("app://newtab/weather.json?t=" + Date.now());
+          const snap = await r.json();
+          if (snap) {
+            clearInterval(weatherPollTimer);
+            weatherPollTimer = null;
+            renderWeather(snap);
+            return;
+          }
+        } catch (e) {}
+        if (attempts >= maxAttempts) {
+          clearInterval(weatherPollTimer);
+          weatherPollTimer = null;
+          renderWeather(null); // back to "授权位置" — user can retry
+        }
+      }, 500);
+    });
+
     // ───── Wire up ─────
     document.getElementById("searchForm").addEventListener("submit", (e) => {
       e.preventDefault();
@@ -470,6 +570,7 @@
     loadHistory();
     loadBookmarks();
     loadReadLater();
+    loadWeather();
     // Refresh real-data sections when the tab regains focus — picks up
     // changes made via toolbar star/bookmark buttons in other tabs.
     document.addEventListener("visibilitychange", () => {
@@ -477,6 +578,7 @@
         loadHistory();
         loadBookmarks();
         loadReadLater();
+        loadWeather();
       }
     });
   </script>
