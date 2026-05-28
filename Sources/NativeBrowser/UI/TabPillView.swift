@@ -55,27 +55,33 @@ final class TabPillView: NSView {
         }
     }
 
-    // MARK: - Rubber-band spring animation on first appearance
+    // MARK: - Calm appear animation on first appearance
 
-    /// Guard so the spring fires once per pill lifetime. AppKit can call
-    /// viewDidMoveToWindow again during fullscreen transitions or toolbar
-    /// reflow, and replaying the scale-from-0.72 animation each time made
-    /// the pill text look like it was shrinking mid-fullscreen-animation.
+    /// Guard so the entrance plays once per pill lifetime. AppKit can fire
+    /// viewDidMoveToWindow again during fullscreen / toolbar reflow, and
+    /// re-running the animation would visibly stutter the pill.
     private var didPlayAppearAnimation = false
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         guard window != nil, !didPlayAppearAnimation else { return }
         didPlayAppearAnimation = true
-        let spring = CASpringAnimation(keyPath: "transform.scale")
-        spring.fromValue     = 0.72
-        spring.toValue       = 1.0
-        spring.mass          = 0.8
-        spring.stiffness     = 380
-        spring.damping       = 18
-        spring.initialVelocity = 6
-        spring.duration      = spring.settlingDuration
-        layer?.add(spring, forKey: "pillAppear")
+        // No spring: easeOut scale + fade is calmer and matches the rest
+        // of the system's chrome animations. ~180 ms, 0.96→1.0 scale is
+        // subtle enough to read as "easing in" without bouncing.
+        let scale = CABasicAnimation(keyPath: "transform.scale")
+        scale.fromValue = 0.96
+        scale.toValue   = 1.0
+
+        let fade = CABasicAnimation(keyPath: "opacity")
+        fade.fromValue = 0
+        fade.toValue   = 1
+
+        let group = CAAnimationGroup()
+        group.animations     = [scale, fade]
+        group.duration       = 0.18
+        group.timingFunction = CAMediaTimingFunction(name: .easeOut)
+        layer?.add(group, forKey: "pillAppear")
     }
 
     // MARK: - Hit-test: redirect label/icon hits to self (keep close button's own area)
