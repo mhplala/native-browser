@@ -168,26 +168,20 @@ button { font: inherit; color: inherit; }
   align-items: center;
   gap: 7px;
   padding: 6px 12px 6px 5px;
-  /* Discrete glass chip nested inside the (also-glass) search container.
-   * Light border + slightly tinted fill so it reads as its own element
-   * instead of disappearing into the outer glass on a white background. */
+  /* Display-only nested glass chip — purely a current-engine indicator.
+   * The chip row below the search bar is what changes the engine. */
   background: rgba(255,255,255,0.5);
   border: 1px solid var(--border);
   border-radius: 9999px;
   color: var(--fg1);
   font-size: 12.5px;
   font-weight: 600;
-  cursor: pointer;
   margin: 0 4px 0 0;
-  transition: background-color .12s ease, border-color .12s ease;
-}
-.engine:hover {
-  background: rgba(255,255,255,0.8);
-  border-color: var(--fg2);
+  pointer-events: none;
+  user-select: none;
 }
 @media (prefers-color-scheme: dark) {
   .engine { background: rgba(255,255,255,0.06); }
-  .engine:hover { background: rgba(255,255,255,0.12); }
 }
 .engine-mark {
   width: 20px; height: 20px;

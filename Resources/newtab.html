@@ -31,10 +31,10 @@
     <!-- ───────── Search ───────── -->
     <section class="search-section">
       <form id="searchForm" class="search glass" autocomplete="off">
-        <button type="button" id="engineToggle" class="engine" title="切换搜索引擎">
+        <div class="engine" aria-hidden="true">
           <span class="engine-mark" id="engineMark">G</span>
           <span class="engine-label" id="engineLabel">Google</span>
-        </button>
+        </div>
         <input
           id="searchInput"
           class="search-input"
@@ -295,10 +295,8 @@
       e.preventDefault();
       submitSearch(document.getElementById("searchInput").value);
     });
-    document.getElementById("engineToggle").addEventListener("click", () => {
-      const idx = ENGINES.findIndex(e => e.id === currentEngine);
-      setEngine(ENGINES[(idx + 1) % ENGINES.length].id);
-    });
+    // (inline engine indicator is display-only — engine is switched via the
+    // chip row below the search bar)
     // Notes compose: enable submit button when there's content
     {
       const form = document.querySelector(".notes-compose");
