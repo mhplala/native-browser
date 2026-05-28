@@ -1,0 +1,568 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <title>Copilot Writer — 写作伴侣</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg-desktop: linear-gradient(135deg, #d4dff0 0%, #ead5dd 50%, #d0e1d6 100%);
+      --bg-window-solid: #ffffff;
+      --bg-toolbar: rgba(245, 246, 248, 0.85);
+      --text-primary: #1d1d1f;
+      --text-secondary: #6e6e73;
+      --text-tertiary: #a1a1a6;
+      --accent: #007aff;
+      --accent-soft: rgba(0, 122, 255, 0.12);
+      --copilot-grad: linear-gradient(135deg, #7c3aed, #ec4899);
+      --copilot-purple: #7c3aed;
+      --copilot-glow: rgba(124, 58, 237, 0.35);
+      --shadow-window: 0 30px 80px rgba(0, 0, 0, 0.25), 0 0 0 0.5px rgba(0, 0, 0, 0.1);
+    }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", sans-serif;
+      background: var(--bg-desktop);
+      min-height: 100vh;
+      padding: 28px;
+      color: var(--text-primary);
+      -webkit-font-smoothing: antialiased;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .state-switcher {
+      display: flex;
+      gap: 4px;
+      padding: 4px;
+      background: rgba(255, 255, 255, 0.6);
+      border-radius: 999px;
+      backdrop-filter: blur(20px);
+      box-shadow: 0 4px 20px rgba(0, 0, 0, 0.08);
+    }
+    .state-switcher button {
+      border: none;
+      background: transparent;
+      padding: 7px 14px;
+      border-radius: 999px;
+      font-size: 12.5px;
+      cursor: pointer;
+      color: var(--text-secondary);
+      font-family: inherit;
+    }
+    .state-switcher button.active {
+      background: white;
+      color: var(--text-primary);
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+    }
+
+    .browser-window {
+      width: 1280px;
+      max-width: 100%;
+      height: 820px;
+      background: var(--bg-window-solid);
+      border-radius: 12px;
+      overflow: hidden;
+      box-shadow: var(--shadow-window);
+      display: flex;
+      flex-direction: column;
+    }
+    .window-chrome {
+      background: var(--bg-toolbar);
+      backdrop-filter: blur(20px);
+      border-bottom: 0.5px solid rgba(0, 0, 0, 0.1);
+    }
+    .titlebar { display: flex; align-items: center; padding: 10px 14px 4px; gap: 14px; }
+    .traffic-lights { display: flex; gap: 8px; }
+    .light { width: 12px; height: 12px; border-radius: 50%; }
+    .light.red { background: #ff5f57; }
+    .light.yellow { background: #febc2e; }
+    .light.green { background: #28c840; }
+    .tabs { display: flex; flex: 1; gap: 2px; }
+    .tab {
+      padding: 6px 12px;
+      border-radius: 8px;
+      font-size: 12px;
+      background: white;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.08);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      color: var(--text-primary);
+    }
+    .tab .favicon {
+      width: 12px;
+      height: 12px;
+      border-radius: 3px;
+      background: #ea4335;
+    }
+    .toolbar { display: flex; align-items: center; gap: 6px; padding: 6px 14px 10px; }
+    .toolbar-btn {
+      border: none;
+      background: transparent;
+      width: 28px;
+      height: 28px;
+      border-radius: 6px;
+      font-size: 13px;
+      color: var(--text-secondary);
+      font-family: inherit;
+      cursor: pointer;
+    }
+    .address-bar {
+      flex: 1;
+      background: rgba(255, 255, 255, 0.7);
+      padding: 6px 14px;
+      border-radius: 8px;
+      font-size: 12px;
+      color: var(--text-secondary);
+      border: 0.5px solid rgba(0, 0, 0, 0.08);
+    }
+
+    /* Page = Gmail */
+    .page {
+      flex: 1;
+      background: #f6f8fc;
+      padding: 28px 60px;
+      overflow-y: auto;
+      position: relative;
+    }
+    .gmail-frame {
+      max-width: 800px;
+      margin: 0 auto;
+      background: white;
+      border-radius: 12px;
+      box-shadow: 0 4px 24px rgba(0, 0, 0, 0.06);
+      overflow: hidden;
+    }
+    .gmail-header {
+      background: linear-gradient(90deg, #ea4335, #fbbc04);
+      color: white;
+      padding: 14px 18px;
+      font-size: 13px;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .gmail-form {
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .form-row {
+      display: flex;
+      gap: 12px;
+      padding: 8px 0;
+      border-bottom: 0.5px solid rgba(0, 0, 0, 0.06);
+      font-size: 13px;
+    }
+    .form-row .label {
+      color: var(--text-secondary);
+      width: 50px;
+      flex-shrink: 0;
+    }
+    .form-row .value {
+      flex: 1;
+      color: var(--text-primary);
+    }
+    .editor-area {
+      position: relative;
+      padding: 16px 0 28px;
+      min-height: 280px;
+    }
+    .editor {
+      font-size: 14px;
+      line-height: 1.8;
+      color: var(--text-primary);
+      outline: none;
+      min-height: 240px;
+    }
+    .editor p { margin-bottom: 12px; }
+    .editor .selection {
+      background: #cfe2ff;
+      box-shadow: 0 0 0 0.5px rgba(0, 122, 255, 0.3);
+    }
+    .editor .ai-replacing {
+      background: linear-gradient(90deg, rgba(124,58,237,0.12), rgba(236,72,153,0.06));
+      animation: shimmer 1.2s ease infinite;
+    }
+    @keyframes shimmer {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.65; }
+    }
+
+    /* AI Floater (default ✨ small icon) */
+    .ai-floater {
+      position: absolute;
+      bottom: 14px;
+      right: 14px;
+      width: 36px;
+      height: 36px;
+      border-radius: 50%;
+      background: var(--copilot-grad);
+      box-shadow: 0 6px 20px var(--copilot-glow);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 16px;
+      color: white;
+      cursor: pointer;
+      opacity: 0.5;
+      transition: all 0.2s;
+    }
+    .ai-floater:hover { opacity: 1; transform: scale(1.05); }
+    body[data-state="panel"] .ai-floater,
+    body[data-state="replacing"] .ai-floater { opacity: 1; }
+    body[data-state="selection"] .ai-floater { opacity: 0.25; }
+
+    /* Selection mini toolbar */
+    .selection-toolbar {
+      position: absolute;
+      background: rgba(20, 20, 24, 0.95);
+      backdrop-filter: blur(20px);
+      border-radius: 10px;
+      padding: 4px;
+      display: none;
+      gap: 1px;
+      box-shadow: 0 8px 30px rgba(0,0,0,0.25);
+      z-index: 50;
+    }
+    body[data-state="selection"] .selection-toolbar { display: flex; }
+    .selection-toolbar button {
+      border: none;
+      background: transparent;
+      color: white;
+      padding: 7px 10px;
+      border-radius: 6px;
+      font-size: 12px;
+      cursor: pointer;
+      font-family: inherit;
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .selection-toolbar button:hover { background: rgba(255,255,255,0.1); }
+    .selection-toolbar .divider {
+      width: 0.5px;
+      background: rgba(255,255,255,0.15);
+      margin: 4px 2px;
+    }
+    .selection-toolbar .orb-mini {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--copilot-grad);
+    }
+
+    /* Command Panel (clicked from ✨) */
+    .command-panel {
+      position: absolute;
+      bottom: 60px;
+      right: 14px;
+      width: 280px;
+      background: rgba(255, 255, 255, 0.95);
+      backdrop-filter: blur(40px) saturate(180%);
+      -webkit-backdrop-filter: blur(40px) saturate(180%);
+      border-radius: 14px;
+      border: 0.5px solid rgba(0, 0, 0, 0.08);
+      box-shadow: 0 16px 40px rgba(0, 0, 0, 0.15);
+      padding: 10px;
+      display: none;
+      flex-direction: column;
+      gap: 2px;
+      z-index: 60;
+    }
+    body[data-state="panel"] .command-panel { display: flex; }
+    .cmd-header {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 8px 10px;
+      font-size: 11px;
+      color: var(--text-secondary);
+      border-bottom: 0.5px solid rgba(0,0,0,0.06);
+    }
+    .cmd-header .orb {
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: var(--copilot-grad);
+    }
+    .cmd-header .ctx-tag {
+      margin-left: auto;
+      background: rgba(0,0,0,0.04);
+      padding: 2px 7px;
+      border-radius: 999px;
+      font-size: 10px;
+    }
+    .cmd-item {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 10px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 13px;
+      color: var(--text-primary);
+    }
+    .cmd-item:hover { background: rgba(0,0,0,0.05); }
+    .cmd-item.highlight { background: var(--accent-soft); color: var(--accent); }
+    .cmd-icon { width: 20px; text-align: center; font-size: 14px; }
+    .cmd-name { flex: 1; }
+    .cmd-shortcut { color: var(--text-tertiary); font-size: 10px; }
+    .cmd-divider {
+      height: 0.5px;
+      background: rgba(0,0,0,0.06);
+      margin: 4px 0;
+    }
+    .cmd-custom {
+      padding: 6px 10px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .cmd-custom input {
+      flex: 1;
+      border: none;
+      background: rgba(0,0,0,0.04);
+      padding: 7px 10px;
+      border-radius: 7px;
+      font-size: 12.5px;
+      outline: none;
+      font-family: inherit;
+    }
+    .cmd-custom .submit {
+      border: none;
+      background: var(--copilot-grad);
+      color: white;
+      width: 26px;
+      height: 26px;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 12px;
+    }
+
+    /* Replacing indicator */
+    .replace-indicator {
+      position: absolute;
+      top: 8px;
+      right: 8px;
+      display: none;
+      align-items: center;
+      gap: 6px;
+      background: rgba(255, 255, 255, 0.95);
+      backdrop-filter: blur(20px);
+      padding: 5px 11px;
+      border-radius: 999px;
+      font-size: 11px;
+      color: var(--copilot-purple);
+      box-shadow: 0 4px 12px var(--copilot-glow);
+      border: 0.5px solid rgba(124, 58, 237, 0.2);
+    }
+    body[data-state="replacing"] .replace-indicator { display: flex; }
+    .replace-indicator .spinner {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--copilot-grad);
+      animation: spinPulse 1s ease infinite;
+    }
+    @keyframes spinPulse {
+      0%, 100% { transform: scale(1); opacity: 1; }
+      50% { transform: scale(1.3); opacity: 0.7; }
+    }
+
+    .design-note {
+      font-size: 11.5px;
+      color: rgba(0, 0, 0, 0.5);
+      max-width: 760px;
+      text-align: center;
+      line-height: 1.7;
+    }
+    .design-note kbd {
+      background: rgba(255, 255, 255, 0.7);
+      padding: 1px 6px;
+      border-radius: 4px;
+      border: 0.5px solid rgba(0, 0, 0, 0.1);
+      font-family: inherit;
+      font-size: 11px;
+    }
+  </style>
+</head>
+<body data-state="default">
+
+  <div class="state-switcher">
+    <button data-state="default" class="active">默认 ✨</button>
+    <button data-state="selection">选中文字 toolbar</button>
+    <button data-state="panel">点击 ✨ 命令面板</button>
+    <button data-state="replacing">流式替换中</button>
+  </div>
+
+  <div class="browser-window">
+    <div class="window-chrome">
+      <div class="titlebar">
+        <div class="traffic-lights">
+          <span class="light red"></span>
+          <span class="light yellow"></span>
+          <span class="light green"></span>
+        </div>
+        <div class="tabs">
+          <div class="tab"><span class="favicon"></span>新邮件 - Gmail</div>
+        </div>
+      </div>
+      <div class="toolbar">
+        <button class="toolbar-btn">‹</button>
+        <button class="toolbar-btn">›</button>
+        <button class="toolbar-btn">↻</button>
+        <div class="address-bar">mail.google.com/mail/u/0/#inbox?compose=new</div>
+        <button class="toolbar-btn">★</button>
+        <button class="toolbar-btn">📖</button>
+        <button class="toolbar-btn">⌘L</button>
+      </div>
+    </div>
+
+    <div class="page">
+      <div class="gmail-frame">
+        <div class="gmail-header">
+          📧 新邮件
+        </div>
+        <div class="gmail-form">
+          <div class="form-row"><span class="label">收件人</span><span class="value">client@partner.com</span></div>
+          <div class="form-row"><span class="label">主题</span><span class="value">关于下周项目进度</span></div>
+
+          <div class="editor-area">
+            <div class="editor" id="editor">
+              <p>Hi David,</p>
+              <p>关于下周的项目,我想 <span class="selection" id="sel-text">和你详细讨论一下交付时间表和资源分配的问题</span>。能否安排一个会议?这周三或周四下午都可以。</p>
+              <p>另外,关于上次提到的预算调整,我已经准备好了几个方案供选择。</p>
+              <p>期待你的回复。</p>
+            </div>
+
+            <!-- Replacing indicator (流式时显示) -->
+            <div class="replace-indicator">
+              <span class="spinner"></span>
+              <span>正在改写为英文商务语气...</span>
+            </div>
+
+            <!-- Default floater -->
+            <div class="ai-floater" id="ai-floater">✨</div>
+
+            <!-- Selection toolbar -->
+            <div class="selection-toolbar" id="sel-toolbar">
+              <button><span class="orb-mini"></span> 润色</button>
+              <button>翻译 ▾</button>
+              <button>改写 ▾</button>
+              <div class="divider"></div>
+              <button>解释</button>
+              <button>反驳</button>
+              <button>更多 ⋯</button>
+            </div>
+
+            <!-- Command panel -->
+            <div class="command-panel">
+              <div class="cmd-header">
+                <span class="orb"></span>
+                <span>写作伴侣</span>
+                <span class="ctx-tag">选中 32 字</span>
+              </div>
+              <div class="cmd-item highlight">
+                <span class="cmd-icon">✨</span>
+                <span class="cmd-name">润色 — 让文字更清晰</span>
+                <span class="cmd-shortcut">⌘1</span>
+              </div>
+              <div class="cmd-item">
+                <span class="cmd-icon">🌐</span>
+                <span class="cmd-name">翻译为... ▸</span>
+                <span class="cmd-shortcut">⌘2</span>
+              </div>
+              <div class="cmd-item">
+                <span class="cmd-icon">🔄</span>
+                <span class="cmd-name">改写为... ▸</span>
+                <span class="cmd-shortcut">⌘3</span>
+              </div>
+              <div class="cmd-item">
+                <span class="cmd-icon">📏</span>
+                <span class="cmd-name">扩展</span>
+                <span class="cmd-shortcut">⌘4</span>
+              </div>
+              <div class="cmd-item">
+                <span class="cmd-icon">✂️</span>
+                <span class="cmd-name">总结成一句</span>
+                <span class="cmd-shortcut">⌘5</span>
+              </div>
+              <div class="cmd-item">
+                <span class="cmd-icon">➕</span>
+                <span class="cmd-name">续写</span>
+                <span class="cmd-shortcut">⌘6</span>
+              </div>
+              <div class="cmd-divider"></div>
+              <div class="cmd-custom">
+                <input placeholder="自定义指令..." />
+                <button class="submit">↵</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="design-note">
+    四种状态切换看不同形态 · <strong>默认 ✨ 半透明,不打扰</strong> · 选中文字时浮黑色 mini toolbar(类似系统 Look Up)· 点 ✨ 弹命令面板(<kbd>⌘1-⌘6</kbd> 快捷键直达)· 替换时编辑区有<strong>渐变 shimmer 动画</strong>+ 顶部进度提示
+  </div>
+
+  <script>
+    const editor = document.getElementById('editor');
+    const sel = document.getElementById('sel-text');
+    const toolbar = document.getElementById('sel-toolbar');
+    const floater = document.getElementById('ai-floater');
+
+    // 状态切换
+    document.querySelectorAll('.state-switcher button').forEach(b => {
+      b.addEventListener('click', () => {
+        document.querySelectorAll('.state-switcher button').forEach(x => x.classList.remove('active'));
+        b.classList.add('active');
+        document.body.dataset.state = b.dataset.state;
+
+        if (b.dataset.state === 'selection') {
+          // 定位 selection toolbar 到选中文字上方
+          requestAnimationFrame(() => {
+            const r = sel.getBoundingClientRect();
+            const editorArea = sel.closest('.editor-area').getBoundingClientRect();
+            toolbar.style.left = (r.left - editorArea.left) + 'px';
+            toolbar.style.top = (r.top - editorArea.top - toolbar.offsetHeight - 8) + 'px';
+          });
+        }
+
+        if (b.dataset.state === 'replacing') {
+          // 给选中段加 ai-replacing class
+          sel.classList.remove('selection');
+          sel.classList.add('ai-replacing');
+          sel.textContent = "discuss the delivery timeline and resource allocation with you in detail";
+        } else {
+          sel.classList.remove('ai-replacing');
+          if (b.dataset.state === 'selection') sel.classList.add('selection');
+          sel.textContent = "和你详细讨论一下交付时间表和资源分配的问题";
+          if (b.dataset.state !== 'selection') sel.classList.add('selection');
+        }
+      });
+    });
+
+    // 点击 ✨ 直接弹命令面板
+    floater.addEventListener('click', () => {
+      const panelBtn = document.querySelector('[data-state="panel"]');
+      panelBtn.click();
+    });
+
+    // 初始定位 selection toolbar
+    requestAnimationFrame(() => {
+      const r = sel.getBoundingClientRect();
+      const editorArea = sel.closest('.editor-area').getBoundingClientRect();
+      toolbar.style.left = (r.left - editorArea.left) + 'px';
+      toolbar.style.top = (r.top - editorArea.top - 44) + 'px';
+    });
+  </script>
+</body>
+</html>

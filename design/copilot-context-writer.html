@@ -1,0 +1,800 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <title>Copilot Context Writer — 跨 Tab 共享上下文</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg-desktop: linear-gradient(135deg, #d4dff0 0%, #ead5dd 50%, #d0e1d6 100%);
+      --bg-window-solid: #ffffff;
+      --bg-toolbar: rgba(245, 246, 248, 0.85);
+      --text-primary: #1d1d1f;
+      --text-secondary: #6e6e73;
+      --text-tertiary: #a1a1a6;
+      --accent: #007aff;
+      --accent-soft: rgba(0, 122, 255, 0.12);
+      --copilot-grad: linear-gradient(135deg, #7c3aed, #ec4899);
+      --copilot-purple: #7c3aed;
+      --copilot-glow: rgba(124, 58, 237, 0.35);
+      --shadow-window: 0 30px 80px rgba(0, 0, 0, 0.25), 0 0 0 0.5px rgba(0, 0, 0, 0.1);
+    }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", sans-serif;
+      background: var(--bg-desktop);
+      min-height: 100vh;
+      padding: 28px;
+      color: var(--text-primary);
+      -webkit-font-smoothing: antialiased;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .demo-controls {
+      display: flex;
+      gap: 12px;
+      align-items: center;
+    }
+    .play-btn {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      border: none;
+      background: var(--copilot-grad);
+      color: white;
+      padding: 10px 22px;
+      border-radius: 999px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      box-shadow: 0 6px 20px var(--copilot-glow);
+      font-family: inherit;
+    }
+    .play-btn:disabled { opacity: 0.5; }
+    .demo-state {
+      font-size: 12px;
+      color: var(--text-secondary);
+      min-width: 240px;
+    }
+
+    .browser-window {
+      width: 1280px;
+      max-width: 100%;
+      height: 820px;
+      background: var(--bg-window-solid);
+      border-radius: 12px;
+      overflow: hidden;
+      box-shadow: var(--shadow-window);
+      display: flex;
+      flex-direction: column;
+    }
+    .window-chrome {
+      background: var(--bg-toolbar);
+      backdrop-filter: blur(20px);
+      border-bottom: 0.5px solid rgba(0,0,0,0.1);
+    }
+    .titlebar { display: flex; align-items: center; padding: 10px 14px 4px; gap: 14px; }
+    .traffic-lights { display: flex; gap: 8px; }
+    .light { width: 12px; height: 12px; border-radius: 50%; }
+    .light.red { background: #ff5f57; }
+    .light.yellow { background: #febc2e; }
+    .light.green { background: #28c840; }
+    .tabs { display: flex; flex: 1; gap: 2px; }
+    .tab {
+      padding: 6px 12px;
+      border-radius: 8px;
+      font-size: 12px;
+      background: rgba(230, 232, 236, 0.4);
+      color: var(--text-secondary);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      max-width: 200px;
+      cursor: pointer;
+      position: relative;
+    }
+    .tab.active {
+      background: white;
+      color: var(--text-primary);
+      box-shadow: 0 1px 3px rgba(0,0,0,0.08);
+    }
+    .tab .favicon {
+      width: 12px;
+      height: 12px;
+      border-radius: 3px;
+    }
+    .tab.visited::after {
+      content: "👁";
+      font-size: 9px;
+      opacity: 0.5;
+      margin-left: 2px;
+    }
+    .tab .badge {
+      position: absolute;
+      top: -2px;
+      right: -2px;
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--copilot-grad);
+      box-shadow: 0 0 6px var(--copilot-glow);
+      display: none;
+    }
+    .tab.tracked .badge { display: block; }
+
+    .toolbar { display: flex; align-items: center; gap: 6px; padding: 6px 14px 10px; }
+    .toolbar-btn {
+      border: none;
+      background: transparent;
+      width: 28px;
+      height: 28px;
+      border-radius: 6px;
+      font-size: 13px;
+      color: var(--text-secondary);
+      cursor: pointer;
+      font-family: inherit;
+    }
+    .address-bar {
+      flex: 1;
+      background: rgba(255, 255, 255, 0.7);
+      padding: 6px 14px;
+      border-radius: 8px;
+      font-size: 12px;
+      color: var(--text-secondary);
+    }
+
+    .browser-body {
+      flex: 1;
+      position: relative;
+      overflow: hidden;
+    }
+
+    /* Pages */
+    .page {
+      position: absolute;
+      inset: 0;
+      padding: 28px 60px;
+      overflow-y: auto;
+      display: none;
+      background: white;
+      animation: pageFade 0.4s ease;
+    }
+    .page.active { display: block; }
+    @keyframes pageFade {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* Page A: 公司官网 */
+    .company-page {
+      max-width: 720px;
+      margin: 0 auto;
+    }
+    .company-hero {
+      padding: 40px 30px;
+      background: linear-gradient(135deg, #0066cc, #003d80);
+      border-radius: 14px;
+      color: white;
+      margin-bottom: 24px;
+    }
+    .company-hero h1 {
+      font-size: 26px;
+      margin-bottom: 8px;
+    }
+    .company-hero p {
+      font-size: 14px;
+      opacity: 0.9;
+      line-height: 1.6;
+    }
+    .company-section {
+      margin-bottom: 24px;
+    }
+    .company-section h2 {
+      font-size: 17px;
+      margin-bottom: 10px;
+    }
+    .company-section p {
+      font-size: 13.5px;
+      line-height: 1.75;
+      color: #444;
+    }
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 12px;
+      margin: 14px 0;
+    }
+    .stat {
+      background: #f6f8fc;
+      padding: 14px;
+      border-radius: 10px;
+      text-align: center;
+    }
+    .stat-num {
+      font-size: 22px;
+      font-weight: 700;
+      color: #0066cc;
+    }
+    .stat-label {
+      font-size: 11px;
+      color: var(--text-secondary);
+      margin-top: 2px;
+    }
+
+    /* Page B: Gmail */
+    .gmail-frame {
+      max-width: 800px;
+      margin: 0 auto;
+      background: white;
+      border-radius: 12px;
+      box-shadow: 0 4px 24px rgba(0,0,0,0.06);
+      overflow: hidden;
+      border: 0.5px solid rgba(0,0,0,0.08);
+    }
+    .gmail-header {
+      background: linear-gradient(90deg, #ea4335, #fbbc04);
+      color: white;
+      padding: 14px 18px;
+      font-size: 13px;
+      font-weight: 600;
+    }
+    .gmail-form {
+      padding: 18px;
+    }
+    .form-row {
+      display: flex;
+      gap: 12px;
+      padding: 8px 0;
+      border-bottom: 0.5px solid rgba(0,0,0,0.06);
+      font-size: 13px;
+    }
+    .form-row .label { color: var(--text-secondary); width: 50px; }
+    .form-row .value { flex: 1; color: var(--text-primary); }
+    .editor-area {
+      position: relative;
+      padding: 20px 0;
+      min-height: 320px;
+    }
+    .editor {
+      font-size: 14px;
+      line-height: 1.85;
+      color: var(--text-primary);
+      min-height: 280px;
+    }
+    .editor p { margin-bottom: 14px; }
+    .editor.empty::before {
+      content: "在这里开始写邮件...";
+      color: var(--text-tertiary);
+      font-style: italic;
+    }
+
+    /* sourced text — 来自 context 的内容,加下划线 */
+    .editor .sourced {
+      background: linear-gradient(transparent 70%, rgba(124,58,237,0.18) 70%);
+      cursor: help;
+      position: relative;
+    }
+    .editor .sourced:hover::after {
+      content: "📎 来自 A 公司官网";
+      position: absolute;
+      bottom: 100%;
+      left: 0;
+      background: rgba(20,20,24,0.9);
+      color: white;
+      padding: 5px 10px;
+      border-radius: 6px;
+      font-size: 11px;
+      white-space: nowrap;
+      pointer-events: none;
+    }
+
+    /* AI Floater & Panel */
+    .ai-floater {
+      position: absolute;
+      bottom: 14px;
+      right: 14px;
+      width: 36px;
+      height: 36px;
+      border-radius: 50%;
+      background: var(--copilot-grad);
+      box-shadow: 0 6px 20px var(--copilot-glow);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 16px;
+      color: white;
+      cursor: pointer;
+      opacity: 0.5;
+      transition: all 0.3s;
+      z-index: 10;
+    }
+    .ai-floater.attention {
+      opacity: 1;
+      animation: floaterBeat 1.5s ease infinite;
+    }
+    @keyframes floaterBeat {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.08); box-shadow: 0 6px 28px var(--copilot-glow); }
+    }
+
+    .command-panel {
+      position: absolute;
+      bottom: 60px;
+      right: 14px;
+      width: 320px;
+      background: rgba(255, 255, 255, 0.96);
+      backdrop-filter: blur(40px) saturate(180%);
+      -webkit-backdrop-filter: blur(40px) saturate(180%);
+      border-radius: 14px;
+      border: 0.5px solid rgba(0,0,0,0.08);
+      box-shadow: 0 16px 40px rgba(0,0,0,0.18);
+      padding: 12px;
+      display: none;
+      flex-direction: column;
+      gap: 8px;
+      z-index: 60;
+      animation: panelIn 0.3s ease;
+    }
+    .command-panel.show { display: flex; }
+    @keyframes panelIn {
+      from { opacity: 0; transform: translateY(8px) scale(0.96); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    .cmd-header {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 4px 8px;
+      font-size: 11.5px;
+      color: var(--text-secondary);
+      border-bottom: 0.5px solid rgba(0,0,0,0.06);
+    }
+    .cmd-header .orb {
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: var(--copilot-grad);
+    }
+
+    /* Context attachment chip — THE KEY DESIGN */
+    .context-attached {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 12px;
+      background: linear-gradient(135deg, rgba(124,58,237,0.08), rgba(236,72,153,0.05));
+      border: 0.5px solid rgba(124,58,237,0.2);
+      border-radius: 10px;
+      font-size: 11.5px;
+    }
+    .context-attached .ctx-icon {
+      width: 24px;
+      height: 24px;
+      border-radius: 6px;
+      background: linear-gradient(135deg, #0066cc, #003d80);
+      color: white;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 11px;
+      font-weight: 600;
+      flex-shrink: 0;
+    }
+    .context-attached .ctx-name {
+      flex: 1;
+    }
+    .context-attached .ctx-title {
+      font-weight: 600;
+      color: var(--text-primary);
+      font-size: 12px;
+    }
+    .context-attached .ctx-meta {
+      color: var(--text-secondary);
+      font-size: 10.5px;
+      margin-top: 1px;
+    }
+    .context-attached .ctx-close {
+      color: var(--text-tertiary);
+      cursor: pointer;
+      font-size: 14px;
+    }
+
+    .cmd-input-row {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+    .cmd-input-row input {
+      flex: 1;
+      border: 0.5px solid rgba(0,0,0,0.1);
+      background: white;
+      padding: 9px 12px;
+      border-radius: 9px;
+      font-size: 12.5px;
+      outline: none;
+      font-family: inherit;
+    }
+    .cmd-input-row input:focus { border-color: var(--copilot-purple); }
+    .cmd-input-row .submit {
+      border: none;
+      background: var(--copilot-grad);
+      color: white;
+      padding: 9px 14px;
+      border-radius: 9px;
+      cursor: pointer;
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 600;
+    }
+
+    .cmd-suggest {
+      font-size: 10.5px;
+      color: var(--text-tertiary);
+      padding: 0 4px;
+    }
+    .cmd-suggest .sg {
+      display: inline-block;
+      background: rgba(0,0,0,0.04);
+      padding: 3px 8px;
+      border-radius: 999px;
+      margin: 2px;
+      cursor: pointer;
+      color: var(--text-secondary);
+    }
+
+    /* Writing indicator */
+    .writing-indicator {
+      position: absolute;
+      top: 12px;
+      right: 12px;
+      display: none;
+      align-items: center;
+      gap: 8px;
+      background: rgba(255,255,255,0.96);
+      backdrop-filter: blur(20px);
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      color: var(--copilot-purple);
+      box-shadow: 0 4px 16px var(--copilot-glow);
+      border: 0.5px solid rgba(124,58,237,0.2);
+      z-index: 50;
+    }
+    .writing-indicator.show { display: flex; }
+    .writing-indicator .spin {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--copilot-grad);
+      animation: spinPulse 1s ease infinite;
+    }
+    @keyframes spinPulse {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.3); opacity: 0.7; }
+    }
+
+    /* Typing cursor */
+    .typing-cursor {
+      display: inline-block;
+      width: 2px;
+      height: 1em;
+      background: var(--copilot-purple);
+      vertical-align: text-bottom;
+      animation: blink 0.7s steps(2) infinite;
+      margin-left: 1px;
+    }
+    @keyframes blink {
+      50% { opacity: 0; }
+    }
+
+    .design-note {
+      font-size: 11.5px;
+      color: rgba(0,0,0,0.5);
+      max-width: 760px;
+      text-align: center;
+      line-height: 1.7;
+    }
+    .design-note kbd {
+      background: rgba(255,255,255,0.7);
+      padding: 1px 6px;
+      border-radius: 4px;
+      border: 0.5px solid rgba(0,0,0,0.1);
+      font-family: inherit;
+      font-size: 11px;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="demo-controls">
+    <button class="play-btn" id="play-btn">
+      <span>▶</span><span id="play-label">播放 Demo</span>
+    </button>
+    <div class="demo-state" id="state-text">就绪 · 用户刚看过 A 公司官网,切到 Gmail 准备写邮件</div>
+  </div>
+
+  <div class="browser-window">
+    <div class="window-chrome">
+      <div class="titlebar">
+        <div class="traffic-lights">
+          <span class="light red"></span>
+          <span class="light yellow"></span>
+          <span class="light green"></span>
+        </div>
+        <div class="tabs">
+          <div class="tab tracked visited" id="tab-a" data-page="a">
+            <span class="favicon" style="background:#0066cc"></span>
+            Acme · 关于我们
+            <span class="badge"></span>
+          </div>
+          <div class="tab active" id="tab-b" data-page="b">
+            <span class="favicon" style="background:#ea4335"></span>
+            新邮件 - Gmail
+          </div>
+        </div>
+      </div>
+      <div class="toolbar">
+        <button class="toolbar-btn">‹</button>
+        <button class="toolbar-btn">›</button>
+        <button class="toolbar-btn">↻</button>
+        <div class="address-bar" id="addr">mail.google.com/mail/u/0/#inbox?compose=new</div>
+        <button class="toolbar-btn">★</button>
+        <button class="toolbar-btn">📖</button>
+      </div>
+    </div>
+
+    <div class="browser-body">
+
+      <!-- Page A: 公司官网 -->
+      <div class="page" id="page-a">
+        <div class="company-page">
+          <div class="company-hero">
+            <h1>Acme Cloud — 让企业 AI 落地更简单</h1>
+            <p>我们为中型企业提供一站式 AI 应用开发与部署平台,2024 年服务超过 1200 家客户,涵盖金融、零售、制造三大行业。</p>
+          </div>
+          <div class="company-section">
+            <h2>关于我们</h2>
+            <p>Acme Cloud 成立于 2019 年,总部位于上海,目前在北京、深圳、新加坡设有办公室。团队 180 人,其中研发占比 65%。</p>
+          </div>
+          <div class="stats-grid">
+            <div class="stat"><div class="stat-num">1200+</div><div class="stat-label">企业客户</div></div>
+            <div class="stat"><div class="stat-num">¥2.8亿</div><div class="stat-label">2024 ARR</div></div>
+            <div class="stat"><div class="stat-num">180</div><div class="stat-label">团队规模</div></div>
+          </div>
+          <div class="company-section">
+            <h2>核心产品</h2>
+            <p>AI Studio · 低代码 AI 应用搭建平台 · 已集成 30+ 主流大模型</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Page B: Gmail -->
+      <div class="page active" id="page-b">
+        <div class="gmail-frame">
+          <div class="gmail-header">📧 新邮件</div>
+          <div class="gmail-form">
+            <div class="form-row"><span class="label">收件人</span><span class="value">contact@acme.cloud</span></div>
+            <div class="form-row"><span class="label">主题</span><span class="value">商务合作意向 - 探讨潜在合作机会</span></div>
+
+            <div class="editor-area">
+              <div class="editor empty" id="editor"></div>
+
+              <div class="writing-indicator" id="writing-indicator">
+                <span class="spin"></span>
+                <span>Copilot 正在引用 1 个上下文写作...</span>
+              </div>
+
+              <div class="ai-floater" id="floater">✨</div>
+
+              <div class="command-panel" id="panel">
+                <div class="cmd-header">
+                  <span class="orb"></span>
+                  <span>写作伴侣</span>
+                </div>
+
+                <!-- THE KEY: context auto-attached chip -->
+                <div class="context-attached" id="ctx-chip">
+                  <div class="ctx-icon">A</div>
+                  <div class="ctx-name">
+                    <div class="ctx-title">Acme · 关于我们</div>
+                    <div class="ctx-meta">5 分钟前访问 · Copilot 自动关联</div>
+                  </div>
+                  <div class="ctx-close">×</div>
+                </div>
+
+                <div class="cmd-input-row">
+                  <input id="cmd-input" placeholder="告诉 Copilot 你想写什么..." />
+                  <button class="submit" id="cmd-submit">写</button>
+                </div>
+
+                <div class="cmd-suggest">
+                  建议:
+                  <span class="sg">写一封商务合作邀约</span>
+                  <span class="sg">介绍我们能为他们做什么</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="design-note">
+    Demo 演示<strong>跨 Tab 共享上下文</strong>:用户在 Tab A 浏览了 Acme 公司官网(顶部有<strong>紫粉小徽章</strong>表示 Copilot 已记录),切到 Tab B 写邮件时,点 ✨ 命令面板会<strong>自动出现上下文 chip</strong>——"5 分钟前访问 · Copilot 自动关联"<br>
+    用户用自然语言告诉 Copilot 要写什么,生成的邮件里来自上下文的部分自动带<strong>紫色下划线</strong>,hover 可见出处。这是 "AI Copilot 浏览器"和"AI 浏览器"最本质的差距:<strong>同一个 Copilot 跨 Tab 共享上下文</strong>
+  </div>
+
+  <script>
+    const $ = id => document.getElementById(id);
+    const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+    const playBtn = $('play-btn');
+    const playLabel = $('play-label');
+    const state = $('state-text');
+    const tabA = $('tab-a');
+    const tabB = $('tab-b');
+    const pageA = $('page-a');
+    const pageB = $('page-b');
+    const addr = $('addr');
+    const floater = $('floater');
+    const panel = $('panel');
+    const editor = $('editor');
+    const writing = $('writing-indicator');
+    const cmdInput = $('cmd-input');
+
+    function switchTab(which) {
+      tabA.classList.toggle('active', which === 'a');
+      tabB.classList.toggle('active', which === 'b');
+      pageA.classList.toggle('active', which === 'a');
+      pageB.classList.toggle('active', which === 'b');
+      addr.textContent = which === 'a'
+        ? 'acme.cloud/about'
+        : 'mail.google.com/mail/u/0/#inbox?compose=new';
+    }
+
+    function reset() {
+      switchTab('b');
+      panel.classList.remove('show');
+      floater.classList.remove('attention');
+      writing.classList.remove('show');
+      editor.classList.add('empty');
+      editor.innerHTML = '';
+      cmdInput.value = '';
+      state.textContent = '就绪 · 用户刚看过 A 公司官网,切到 Gmail 准备写邮件';
+      playLabel.textContent = '播放 Demo';
+      playBtn.disabled = false;
+    }
+
+    async function typeIn(input, text, perChar = 40) {
+      input.value = '';
+      for (let i = 0; i < text.length; i++) {
+        input.value += text[i];
+        await sleep(perChar);
+      }
+    }
+
+    async function streamWrite(html, perChar = 18) {
+      editor.classList.remove('empty');
+      editor.innerHTML = '';
+      let cursor = document.createElement('span');
+      cursor.className = 'typing-cursor';
+
+      const tmp = document.createElement('div');
+      tmp.innerHTML = html;
+      const finalNodes = Array.from(tmp.childNodes);
+
+      for (const node of finalNodes) {
+        if (node.nodeType === 3) {
+          // text node — stream char by char
+          const text = node.textContent;
+          const textNode = document.createTextNode('');
+          editor.appendChild(textNode);
+          editor.appendChild(cursor);
+          for (const c of text) {
+            textNode.data += c;
+            await sleep(perChar);
+          }
+          editor.removeChild(cursor);
+        } else if (node.nodeType === 1) {
+          // element — clone and stream its text children
+          const tag = node.cloneNode(false);
+          editor.appendChild(tag);
+          editor.appendChild(cursor);
+          await streamElement(tag, node, perChar);
+        }
+      }
+      editor.removeChild(cursor);
+    }
+
+    async function streamElement(target, src, perChar) {
+      for (const child of src.childNodes) {
+        if (child.nodeType === 3) {
+          const text = child.textContent;
+          const tn = document.createTextNode('');
+          target.appendChild(tn);
+          for (const c of text) {
+            tn.data += c;
+            await sleep(perChar);
+          }
+        } else if (child.nodeType === 1) {
+          const clone = child.cloneNode(false);
+          target.appendChild(clone);
+          await streamElement(clone, child, perChar);
+        }
+      }
+    }
+
+    async function runDemo() {
+      playBtn.disabled = true;
+      playLabel.textContent = '播放中...';
+      reset();
+      await sleep(300);
+
+      // Step 1: 用户在 Tab A 浏览公司官网
+      state.textContent = '① 用户先在 Tab A 浏览 Acme 公司官网';
+      switchTab('a');
+      await sleep(1800);
+
+      // Step 2: 切到 Tab B 准备写邮件
+      state.textContent = '② 切回 Tab B,准备写邮件';
+      switchTab('b');
+      await sleep(800);
+
+      // Step 3: 浮窗吸引注意
+      state.textContent = '③ Copilot 检测到上下文,✨ 浮窗轻微脉冲';
+      floater.classList.add('attention');
+      await sleep(1500);
+
+      // Step 4: 点开命令面板
+      state.textContent = '④ 点 ✨ 打开命令面板';
+      panel.classList.add('show');
+      floater.classList.remove('attention');
+      await sleep(1200);
+
+      // Step 5: 高亮 context chip
+      state.textContent = '⑤ 注意:Copilot 自动关联了 5 分钟前看过的 Acme 公司';
+      await sleep(1800);
+
+      // Step 6: 用户输入指令
+      state.textContent = '⑥ 用户告诉 Copilot 要写什么';
+      await typeIn(cmdInput, '写一封商务合作邀约邮件,体现我们了解他们业务', 45);
+      await sleep(500);
+
+      // Step 7: Copilot 开始写
+      state.textContent = '⑦ Copilot 流式生成邮件 — 自动引用上下文';
+      panel.classList.remove('show');
+      writing.classList.add('show');
+      await sleep(400);
+
+      const emailHTML = `
+<p>Hi Acme 团队,</p>
+<p>你好,我是 X 公司的 BD 负责人。在了解到 <span class="sourced">Acme Cloud 作为成立 5 年的企业 AI 平台,已服务 1200+ 中型企业客户</span>之后,我们认为双方在落地场景上有很强的互补性。</p>
+<p>具体来说,我们的产品聚焦在金融与零售两个行业的合规与风控环节,这与<span class="sourced"> Acme 重点服务的金融、零售、制造三大行业 </span>高度契合。如果能将我们的合规模块与 <span class="sourced">AI Studio 低代码平台</span>结合,有望为客户提供端到端的解决方案。</p>
+<p>是否方便约个 30 分钟的电话进一步交流?我下周二、三下午都有时间,期待回复。</p>
+<p>祝好</p>
+      `.trim();
+
+      await streamWrite(emailHTML, 22);
+      writing.classList.remove('show');
+
+      state.textContent = '✓ 完成 · 紫色下划线 = 来自 Copilot 关联的上下文 (hover 看出处)';
+      playLabel.textContent = '↺ 重播';
+      playBtn.disabled = false;
+    }
+
+    playBtn.addEventListener('click', async () => {
+      if (playLabel.textContent === '↺ 重播') {
+        await runDemo();
+      } else {
+        await runDemo();
+      }
+    });
+
+    // Initial idle state
+    reset();
+  </script>
+</body>
+</html>

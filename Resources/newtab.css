@@ -70,6 +70,32 @@ button { font: inherit; color: inherit; }
 
 ::selection { background: var(--fg1); color: var(--bg); }
 
+/* ─────────────  Page-leaving feedback  ─────────────
+ * When the user clicks a row/tile that navigates, JS adds .page-leaving
+ * to <body>. We immediately dim the page and run a thin top progress
+ * bar so the click feels responsive even though CEF needs ~tens-of-ms
+ * to start the real navigation. */
+body.page-leaving .page {
+  opacity: 0.45;
+  transition: opacity .15s ease;
+  pointer-events: none;
+}
+body.page-leaving::before {
+  content: "";
+  position: fixed;
+  top: 0; left: 0;
+  height: 2px;
+  width: 0;
+  background: var(--fg1);
+  animation: pageLeavingFill 800ms ease-out forwards;
+  z-index: 9999;
+}
+@keyframes pageLeavingFill {
+  0%   { width: 0;   opacity: 1; }
+  60%  { width: 70%; opacity: 1; }
+  100% { width: 95%; opacity: .55; }
+}
+
 /* ───────────────── Page shell ───────────────── */
 .page {
   position: relative;
@@ -651,6 +677,9 @@ button { font: inherit; color: inherit; }
   display: grid;
   grid-template-columns: 1.2fr 1fr;
   gap: 18px;
+  /* Each column sizes to its own content — without this they equalise
+   * to the taller column and leave huge empty space in the shorter one. */
+  align-items: start;
 }
 @media (max-width: 700px) {
   .split-section { grid-template-columns: 1fr; }
@@ -665,7 +694,6 @@ button { font: inherit; color: inherit; }
 .readlater {
   border-radius: 14px;
   padding: 0;
-  flex: 1;
   min-height: 120px;
   display: flex;
   /* MUST be column — without this, default row direction stretches each

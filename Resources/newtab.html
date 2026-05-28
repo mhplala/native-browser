@@ -163,8 +163,10 @@
         if (e.target.closest(ignoreSelector)) return;
         e.preventDefault();
         rowEl.classList.add("navigating");
-        // Two RAFs ensure the visual state actually paints before we
-        // hand over to CEF for the navigation.
+        // page-leaving on <body> dims everything + paints the top
+        // progress strip (see .page-leaving rules in newtab.css). The
+        // user gets instant feedback while CEF gets started.
+        document.body.classList.add("page-leaving");
         requestAnimationFrame(() => requestAnimationFrame(() => {
           window.location.href = url;
         }));

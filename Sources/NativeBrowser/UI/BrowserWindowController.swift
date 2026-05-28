@@ -32,6 +32,8 @@ final class BrowserWindowController: NSWindowController, NSToolbarDelegate {
     // MARK: - View management
     /// Maps tab ID → BrowserContainerView so we can show/hide on tab switch.
     private var tabViews: [UUID: NSView] = [:]
+    /// Thin progress bar flush under the toolbar — driven by active tab state.
+    private var progressBar: TopProgressBar!
 
     // MARK: - Misc
     private var keyMonitor: Any?
@@ -322,7 +324,7 @@ final class BrowserWindowController: NSWindowController, NSToolbarDelegate {
     // MARK: - Content layout
 
     private func configureContent() {
-        guard let contentView = window?.contentView else { return }
+        guard let window, let contentView = window.contentView else { return }
         // Deliberately do NOT set contentView.wantsLayer here. Forcing a
         // backing layer on the contentView made a grey band visible just
         // below the toolbar in some macOS Tahoe configurations (the layer's
@@ -331,13 +333,30 @@ final class BrowserWindowController: NSWindowController, NSToolbarDelegate {
             addTabView(tab.browserHost.view, id: tab.id,
                        isActive: tab.id == tabManager.activeTab.id)
         }
+        // Progress bar overlay — added last so it stays on top of tab views.
+        progressBar = TopProgressBar(frame: .zero)
+        progressBar.translatesAutoresizingMaskIntoConstraints = false
+        contentView.addSubview(progressBar)
+        let topAnchor: NSLayoutYAxisAnchor =
+            (window.contentLayoutGuide as? NSLayoutGuide)?.topAnchor ?? contentView.topAnchor
+        NSLayoutConstraint.activate([
+            progressBar.topAnchor.constraint(equalTo: topAnchor),
+            progressBar.leadingAnchor.constraint(equalTo: contentView.leadingAnchor),
+            progressBar.trailingAnchor.constraint(equalTo: contentView.trailingAnchor),
+            progressBar.heightAnchor.constraint(equalToConstant: 2),
+        ])
     }
 
     private func addTabView(_ view: NSView, id: UUID, isActive: Bool) {
         guard let window, let contentView = window.contentView else { return }
         view.translatesAutoresizingMaskIntoConstraints = false
         view.isHidden = !isActive
-        contentView.addSubview(view)
+        // Insert below the progress bar so it stays on top.
+        if let bar = progressBar {
+            contentView.addSubview(view, positioned: .below, relativeTo: bar)
+        } else {
+            contentView.addSubview(view)
+        }
         tabViews[id] = view
 
         // Anchor below the toolbar. BrowserContainerView's layout() override
@@ -613,6 +632,23 @@ final class BrowserWindowController: NSWindowController, NSToolbarDelegate {
             addressItem?.stringValue = addressBarText(for: state)
         }
         refreshBookmarkButton()
+        updateProgressBar(state)
+    }
+
+    /// Drive the top progress bar from the active tab's load state. Skips
+    /// app:// pages — those load instantly and a flash would be noise.
+    private func updateProgressBar(_ state: BrowserState) {
+        guard let bar = progressBar else { return }
+        if state.displayURL.hasPrefix("app://") || state.displayURL.isEmpty {
+            bar.hide()
+            return
+        }
+        if state.isLoading {
+            bar.show()
+            if let p = state.loadingProgress { bar.setProgress(p) }
+        } else {
+            bar.hide()
+        }
     }
 
     // MARK: - Toolbar actions

@@ -1,0 +1,591 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <title>Copilot Newtab — 智能起点</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg-desktop: linear-gradient(135deg, #d4dff0 0%, #ead5dd 50%, #d0e1d6 100%);
+      --bg-window-solid: #ffffff;
+      --bg-toolbar: rgba(245, 246, 248, 0.85);
+      --text-primary: #1d1d1f;
+      --text-secondary: #6e6e73;
+      --text-tertiary: #a1a1a6;
+      --accent: #007aff;
+      --accent-soft: rgba(0, 122, 255, 0.12);
+      --copilot-grad: linear-gradient(135deg, #7c3aed, #ec4899);
+      --copilot-purple: #7c3aed;
+      --copilot-glow: rgba(124, 58, 237, 0.35);
+      --shadow-window: 0 30px 80px rgba(0, 0, 0, 0.25), 0 0 0 0.5px rgba(0, 0, 0, 0.1);
+    }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", sans-serif;
+      background: var(--bg-desktop);
+      min-height: 100vh;
+      padding: 28px;
+      color: var(--text-primary);
+      -webkit-font-smoothing: antialiased;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .time-switcher {
+      display: flex;
+      gap: 4px;
+      padding: 4px;
+      background: rgba(255, 255, 255, 0.6);
+      border-radius: 999px;
+      backdrop-filter: blur(20px);
+      box-shadow: 0 4px 20px rgba(0, 0, 0, 0.08);
+    }
+    .time-switcher button {
+      border: none;
+      background: transparent;
+      padding: 7px 16px;
+      border-radius: 999px;
+      font-size: 12.5px;
+      cursor: pointer;
+      color: var(--text-secondary);
+      font-family: inherit;
+    }
+    .time-switcher button.active {
+      background: white;
+      color: var(--text-primary);
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+    }
+
+    .browser-window {
+      width: 1280px;
+      max-width: 100%;
+      height: 820px;
+      background: var(--bg-window-solid);
+      border-radius: 12px;
+      overflow: hidden;
+      box-shadow: var(--shadow-window);
+      display: flex;
+      flex-direction: column;
+    }
+    .window-chrome {
+      background: var(--bg-toolbar);
+      backdrop-filter: blur(20px);
+      border-bottom: 0.5px solid rgba(0, 0, 0, 0.1);
+    }
+    .titlebar {
+      display: flex;
+      align-items: center;
+      padding: 10px 14px 4px;
+      gap: 14px;
+    }
+    .traffic-lights { display: flex; gap: 8px; }
+    .light { width: 12px; height: 12px; border-radius: 50%; }
+    .light.red { background: #ff5f57; }
+    .light.yellow { background: #febc2e; }
+    .light.green { background: #28c840; }
+    .tabs { display: flex; flex: 1; gap: 2px; }
+    .tab {
+      padding: 6px 12px;
+      border-radius: 8px;
+      font-size: 12px;
+      max-width: 200px;
+      background: white;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      color: var(--text-primary);
+    }
+    .tab .favicon {
+      width: 12px;
+      height: 12px;
+      border-radius: 3px;
+      background: var(--copilot-grad);
+    }
+    .tab.plus {
+      background: transparent;
+      box-shadow: none;
+      color: var(--text-tertiary);
+      padding: 6px 10px;
+    }
+    .toolbar {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 14px 10px;
+    }
+    .toolbar-btn {
+      border: none;
+      background: transparent;
+      width: 28px;
+      height: 28px;
+      border-radius: 6px;
+      font-size: 13px;
+      color: var(--text-secondary);
+      font-family: inherit;
+      cursor: pointer;
+    }
+    .address-bar {
+      flex: 1;
+      background: rgba(255, 255, 255, 0.7);
+      padding: 6px 14px;
+      border-radius: 8px;
+      font-size: 12px;
+      color: var(--text-tertiary);
+      border: 0.5px solid rgba(0, 0, 0, 0.08);
+      font-style: italic;
+    }
+
+    /* Newtab body */
+    .newtab {
+      flex: 1;
+      overflow-y: auto;
+      padding: 36px 80px 36px;
+      display: flex;
+      flex-direction: column;
+      gap: 24px;
+      background:
+        radial-gradient(circle at 80% -10%, rgba(124, 58, 237, 0.04), transparent 50%),
+        radial-gradient(circle at 0% 110%, rgba(0, 122, 255, 0.04), transparent 50%),
+        #fafbfc;
+    }
+
+    /* 氛围条 */
+    .ambient {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+    }
+    .greet {
+      font-size: 14px;
+      color: var(--text-secondary);
+    }
+    .greet strong {
+      color: var(--text-primary);
+      font-weight: 600;
+    }
+    .ambient-right {
+      font-size: 12px;
+      color: var(--text-tertiary);
+      display: flex;
+      gap: 16px;
+    }
+
+    /* 上下文卡片区 */
+    .context-cards {
+      display: grid;
+      grid-template-columns: 1.4fr 1fr 1fr;
+      gap: 14px;
+    }
+    .ctx-card {
+      background: rgba(255, 255, 255, 0.65);
+      backdrop-filter: blur(20px);
+      border-radius: 14px;
+      border: 0.5px solid rgba(0, 0, 0, 0.06);
+      padding: 14px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+    .ctx-card:hover {
+      background: rgba(255, 255, 255, 0.9);
+      transform: translateY(-2px);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.06);
+    }
+    .ctx-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11px;
+      color: var(--text-secondary);
+      font-weight: 600;
+    }
+    .ctx-header .label-l {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .ctx-header .label-r {
+      color: var(--text-tertiary);
+      font-weight: 400;
+    }
+    .ctx-title {
+      font-size: 15px;
+      font-weight: 600;
+      line-height: 1.35;
+      color: var(--text-primary);
+    }
+    .ctx-meta {
+      font-size: 11.5px;
+      color: var(--text-tertiary);
+    }
+
+    /* 任务卡片专用 */
+    .task-tabs {
+      display: flex;
+      gap: -4px;
+      align-items: center;
+    }
+    .task-tab-icon {
+      width: 22px;
+      height: 22px;
+      border-radius: 5px;
+      border: 1.5px solid white;
+      margin-left: -6px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 11px;
+    }
+    .task-tab-icon:first-child { margin-left: 0; }
+    .task-tab-icon.t1 { background: #ffe0e0; color: #c0392b; }
+    .task-tab-icon.t2 { background: #fff3c4; color: #b58a00; }
+    .task-tab-icon.t3 { background: #d4e9ff; color: #2c6ec0; }
+    .task-tab-icon.t4 { background: #e5d4ff; color: #6a3fb5; }
+    .task-tab-icon.more {
+      background: rgba(0,0,0,0.04);
+      color: var(--text-secondary);
+      font-size: 10px;
+    }
+    .resume-btn {
+      align-self: flex-start;
+      background: var(--copilot-grad);
+      color: white;
+      border: none;
+      padding: 6px 14px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      font-weight: 600;
+      cursor: pointer;
+      font-family: inherit;
+      box-shadow: 0 3px 10px var(--copilot-glow);
+    }
+
+    /* Read-later 卡片专用 */
+    .reading-list {
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+    .reading-item {
+      display: flex;
+      gap: 8px;
+      align-items: flex-start;
+      font-size: 12.5px;
+      line-height: 1.4;
+      color: var(--text-primary);
+    }
+    .reading-item .read-favicon {
+      width: 14px;
+      height: 14px;
+      border-radius: 3px;
+      flex-shrink: 0;
+      margin-top: 2px;
+    }
+    .reading-item .reading-meta {
+      font-size: 10.5px;
+      color: var(--text-tertiary);
+      margin-top: 1px;
+    }
+
+    /* 早读卡片 */
+    .briefing {
+      font-size: 12.5px;
+      line-height: 1.55;
+      color: var(--text-primary);
+    }
+    .briefing-quote {
+      padding-left: 8px;
+      border-left: 2px solid var(--copilot-purple);
+      color: var(--text-secondary);
+      font-style: italic;
+      font-size: 11.5px;
+    }
+
+    /* 搜索区 */
+    .search-zone {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+      margin-top: 8px;
+    }
+    .search-bar {
+      width: 580px;
+      max-width: 100%;
+      background: rgba(255, 255, 255, 0.85);
+      backdrop-filter: blur(20px);
+      border: 0.5px solid rgba(0, 0, 0, 0.08);
+      border-radius: 18px;
+      padding: 16px 22px;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      box-shadow: 0 8px 30px rgba(0, 0, 0, 0.06);
+    }
+    .search-bar input {
+      flex: 1;
+      border: none;
+      background: transparent;
+      font-size: 15px;
+      outline: none;
+      font-family: inherit;
+      color: var(--text-primary);
+    }
+    .search-bar input::placeholder { color: var(--text-tertiary); }
+    .engine-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      background: rgba(0, 0, 0, 0.04);
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 11px;
+      color: var(--text-secondary);
+      cursor: pointer;
+    }
+    .engine-chip .dot { width: 6px; height: 6px; border-radius: 50%; background: #4285f4; }
+
+    /* Favorites */
+    .favorites {
+      display: grid;
+      grid-template-columns: repeat(8, 1fr);
+      gap: 10px;
+      max-width: 720px;
+      margin: 0 auto;
+      width: 100%;
+    }
+    .fav {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 5px;
+      cursor: pointer;
+      padding: 8px 4px;
+      border-radius: 8px;
+      transition: background 0.15s;
+    }
+    .fav:hover { background: rgba(0,0,0,0.04); }
+    .fav-icon {
+      width: 42px;
+      height: 42px;
+      border-radius: 11px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 19px;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+      color: white;
+    }
+    .fav-name {
+      font-size: 10.5px;
+      color: var(--text-secondary);
+    }
+
+    /* Copilot 入口 */
+    .copilot-prompt {
+      align-self: center;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 18px;
+      background: rgba(255, 255, 255, 0.6);
+      backdrop-filter: blur(20px);
+      border-radius: 999px;
+      border: 0.5px solid rgba(124, 58, 237, 0.2);
+      cursor: pointer;
+      transition: all 0.2s;
+      margin-top: 4px;
+    }
+    .copilot-prompt:hover {
+      background: rgba(255, 255, 255, 0.9);
+      transform: translateY(-1px);
+      box-shadow: 0 6px 20px var(--copilot-glow);
+    }
+    .copilot-prompt .orb {
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: var(--copilot-grad);
+      box-shadow: 0 0 8px var(--copilot-glow);
+    }
+    .copilot-prompt .text {
+      font-size: 13px;
+      color: var(--text-primary);
+    }
+    .copilot-prompt .kbd {
+      font-size: 10px;
+      color: var(--text-tertiary);
+      background: rgba(0,0,0,0.04);
+      padding: 2px 6px;
+      border-radius: 4px;
+    }
+
+    /* 时段切换 */
+    body[data-time="evening"] .ambient .greet strong::before { content: "晚上好"; }
+    body[data-time="morning"] .ambient .greet strong::before { content: "早上好"; }
+    body[data-time="work"] .ambient .greet strong::before { content: "下午好"; }
+
+    body[data-time="evening"] .newtab {
+      background:
+        radial-gradient(circle at 80% -10%, rgba(124, 58, 237, 0.08), transparent 50%),
+        radial-gradient(circle at 0% 110%, rgba(236, 72, 153, 0.04), transparent 50%),
+        #f7f4fa;
+    }
+    body[data-time="evening"] .ambient-right .weather::before { content: "🌙 晴 · 18°C"; }
+    body[data-time="morning"] .ambient-right .weather::before { content: "☀️ 晴 · 22°C"; }
+    body[data-time="work"] .ambient-right .weather::before { content: "🌤 多云 · 25°C"; }
+  </style>
+</head>
+<body data-time="morning">
+
+  <div class="time-switcher">
+    <button data-time="morning" class="active">🌅 早上</button>
+    <button data-time="work">💼 工作中</button>
+    <button data-time="evening">🌙 晚间</button>
+  </div>
+
+  <div class="browser-window">
+    <div class="window-chrome">
+      <div class="titlebar">
+        <div class="traffic-lights">
+          <span class="light red"></span>
+          <span class="light yellow"></span>
+          <span class="light green"></span>
+        </div>
+        <div class="tabs">
+          <div class="tab"><span class="favicon"></span>新标签页</div>
+          <div class="tab plus">+</div>
+        </div>
+      </div>
+      <div class="toolbar">
+        <button class="toolbar-btn">‹</button>
+        <button class="toolbar-btn">›</button>
+        <button class="toolbar-btn">↻</button>
+        <div class="address-bar">在地址栏搜索,或访问网站</div>
+        <button class="toolbar-btn">★</button>
+        <button class="toolbar-btn">📖</button>
+      </div>
+    </div>
+
+    <div class="newtab">
+
+      <div class="ambient">
+        <div class="greet">
+          <strong></strong> · 周三 5 月 28 日 · 该写周报了
+        </div>
+        <div class="ambient-right">
+          <span class="weather"></span>
+          <span>北京</span>
+        </div>
+      </div>
+
+      <div class="context-cards">
+
+        <div class="ctx-card" style="background: linear-gradient(135deg, rgba(124,58,237,0.06), rgba(236,72,153,0.04));">
+          <div class="ctx-header">
+            <span class="label-l">📍 继续任务</span>
+            <span class="label-r">前天暂停</span>
+          </div>
+          <div class="ctx-title">SSD 选型调研</div>
+          <div class="ctx-meta">4 个 Tab · 累计 2h 14min</div>
+          <div class="task-tabs">
+            <div class="task-tab-icon t1">京</div>
+            <div class="task-tab-icon t2">淘</div>
+            <div class="task-tab-icon t3">值</div>
+            <div class="task-tab-icon t4">极</div>
+            <div class="task-tab-icon more">+2</div>
+          </div>
+          <button class="resume-btn">↻ 恢复全部 Tab</button>
+        </div>
+
+        <div class="ctx-card">
+          <div class="ctx-header">
+            <span class="label-l">📖 你可能想读</span>
+            <span class="label-r">3 / 14 篇</span>
+          </div>
+          <div class="reading-list">
+            <div class="reading-item">
+              <div class="read-favicon" style="background:#1da1f2"></div>
+              <div>
+                <div>大模型微调:从 LoRA 到 QLoRA</div>
+                <div class="reading-meta">公众号 · 估计 8 分钟</div>
+              </div>
+            </div>
+            <div class="reading-item">
+              <div class="read-favicon" style="background:#ff6b6b"></div>
+              <div>
+                <div>Apple 新发布 M5 处理器深度评测</div>
+                <div class="reading-meta">少数派 · 估计 12 分钟</div>
+              </div>
+            </div>
+            <div class="reading-item">
+              <div class="read-favicon" style="background:#52c41a"></div>
+              <div>
+                <div>2026 年值得关注的 5 个开源项目</div>
+                <div class="reading-meta">GitHub Blog · 估计 5 分钟</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="ctx-card">
+          <div class="ctx-header">
+            <span class="label-l">✨ Copilot 早读</span>
+            <span class="label-r">每日 9:00 生成</span>
+          </div>
+          <div class="briefing">
+            你最近在追的<strong>苹果 M5 评测</strong>有 2 篇新文章;<strong>SwiftUI</strong> 主题这周更新了 1 个开源库。
+          </div>
+          <div class="briefing-quote">
+            "M5 单核性能比 M4 提升 22%,但功耗也增加..."
+          </div>
+        </div>
+
+      </div>
+
+      <div class="search-zone">
+        <div class="search-bar">
+          <span class="engine-chip">
+            <span class="dot"></span> Google
+          </span>
+          <input placeholder="搜索任何内容,或输入网址..." />
+          <span style="font-size:13px;color:var(--text-tertiary)">↵</span>
+        </div>
+
+        <div class="copilot-prompt">
+          <span class="orb"></span>
+          <span class="text">问 Copilot 任何事</span>
+          <span class="kbd">⌘L</span>
+        </div>
+      </div>
+
+      <div class="favorites">
+        <div class="fav"><div class="fav-icon" style="background:#000">G</div><div class="fav-name">GitHub</div></div>
+        <div class="fav"><div class="fav-icon" style="background:#fa541c">知</div><div class="fav-name">知乎</div></div>
+        <div class="fav"><div class="fav-icon" style="background:#fb7299">B</div><div class="fav-name">B 站</div></div>
+        <div class="fav"><div class="fav-icon" style="background:#1da1f2">𝕏</div><div class="fav-name">Twitter</div></div>
+        <div class="fav"><div class="fav-icon" style="background:#4285f4">📧</div><div class="fav-name">Gmail</div></div>
+        <div class="fav"><div class="fav-icon" style="background:#1aad19">微</div><div class="fav-name">微信</div></div>
+        <div class="fav"><div class="fav-icon" style="background:#0066cc">飞</div><div class="fav-name">飞书</div></div>
+        <div class="fav"><div class="fav-icon" style="background:rgba(0,0,0,0.05);color:#999">+</div><div class="fav-name">添加</div></div>
+      </div>
+
+    </div>
+  </div>
+
+  <script>
+    const buttons = document.querySelectorAll('.time-switcher button');
+    buttons.forEach(b => {
+      b.addEventListener('click', () => {
+        buttons.forEach(x => x.classList.remove('active'));
+        b.classList.add('active');
+        document.body.dataset.time = b.dataset.time;
+      });
+    });
+  </script>
+</body>
+</html>
