@@ -285,7 +285,12 @@ final class BrowserWindowController: NSWindowController, NSToolbarDelegate {
 
     private func makeMenuItem() -> NSToolbarItem {
         let menu = NSMenu()
-        menu.addItem(withTitle: "About NativeBrowser", action: #selector(showAbout), keyEquivalent: "")
+        menu.addItem(withTitle: "设为默认浏览器",
+                     action: #selector(setAsDefaultBrowser),
+                     keyEquivalent: "")
+        menu.addItem(NSMenuItem.separator())
+        menu.addItem(withTitle: "About NativeBrowser",
+                     action: #selector(showAbout), keyEquivalent: "")
         menu.addItem(NSMenuItem.separator())
         menu.addItem(withTitle: "Quit NativeBrowser",
                      action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
@@ -718,6 +723,54 @@ final class BrowserWindowController: NSWindowController, NSToolbarDelegate {
               target != nil ? "true" : "false", symbol, target?.url ?? "nil")
         bookmarkItem?.isEnabled = target != nil
         bookmarkItem?.image = NSImage(systemSymbolName: symbol, accessibilityDescription: "收藏")
+    }
+
+    /// Called by AppDelegate.application(_:open:) when the system or another
+    /// app hands us a URL (e.g. user clicked a link in Mail with us set as
+    /// default browser). Opens in a new tab, collapsed since there's already
+    /// a URL loading.
+    func openExternalURL(_ url: String) {
+        tabManager.createTab(url: url, expanded: false)
+    }
+
+    /// Pop the system "do you want to make NativeBrowser your default
+    /// browser?" sheet for both http and https. The user must still confirm
+    /// in the OS-level dialog — macOS doesn't let an app silently take the
+    /// default. Modern API (replaces the deprecated LSSetDefaultHandler).
+    @objc private func setAsDefaultBrowser() {
+        let url = Bundle.main.bundleURL
+        let ws  = NSWorkspace.shared
+        // Set http first; if the user confirms, queue https right after.
+        // macOS shows one dialog per scheme — chaining keeps that
+        // friction visible but unavoidable per Apple's UX rules.
+        ws.setDefaultApplication(at: url, toOpenURLsWithScheme: "http") { [weak self] err1 in
+            if let err1 {
+                NSLog("[default-browser] http failed: %@", String(describing: err1))
+                self?.showDefaultBrowserResult(success: false, error: err1)
+                return
+            }
+            ws.setDefaultApplication(at: url, toOpenURLsWithScheme: "https") { [weak self] err2 in
+                Task { @MainActor in
+                    self?.showDefaultBrowserResult(success: err2 == nil, error: err2)
+                }
+            }
+        }
+    }
+
+    @MainActor
+    private func showDefaultBrowserResult(success: Bool, error: Error?) {
+        let alert = NSAlert()
+        if success {
+            alert.messageText = "已设为默认浏览器"
+            alert.informativeText = "之后系统打开的链接都会在 NativeBrowser 里打开。"
+            alert.alertStyle = .informational
+        } else {
+            alert.messageText = "设置失败"
+            alert.informativeText = error?.localizedDescription
+                ?? "macOS 拒绝了请求 — 可能你已在系统弹窗里点了取消, 或当前 App 没有签名。"
+            alert.alertStyle = .warning
+        }
+        alert.runModal()
     }
 
     @objc private func showAbout() {

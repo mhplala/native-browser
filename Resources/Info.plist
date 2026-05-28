@@ -29,5 +29,32 @@
        We don't actually use Bluetooth — this string just satisfies TCC. -->
   <key>NSBluetoothAlwaysUsageDescription</key>
   <string>Used by the embedded Chromium engine.</string>
+
+  <!-- Declare that we can handle http/https URLs. Required for macOS to
+       even list us in Settings → Desktop & Dock → 默认浏览器, and for
+       NSWorkspace.setDefaultApplication(...) to accept us. -->
+  <key>CFBundleURLTypes</key>
+  <array>
+    <dict>
+      <key>CFBundleURLName</key>
+      <string>Web URL</string>
+      <key>CFBundleURLSchemes</key>
+      <array>
+        <string>http</string>
+        <string>https</string>
+      </array>
+      <!-- 'Owner' tells LaunchServices we want to own the scheme; 'Default'
+           is the fallback role. Without 'Owner', some macOS releases
+           refuse to set us as default. -->
+      <key>LSHandlerRank</key>
+      <string>Default</string>
+    </dict>
+  </array>
+
+  <!-- Apple's modern equivalent of declaring URL handlers — required on
+       newer macOS. Lists the document types (URLs in this case) the app
+       claims to open. -->
+  <key>LSApplicationCategoryType</key>
+  <string>public.app-category.developer-tools</string>
 </dict>
 </plist>

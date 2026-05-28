@@ -52,6 +52,15 @@ final class BrowserAppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    /// macOS hands us URLs the user opened from other apps (or from the
+    /// system's "open with" menu) once we're declared as a default-browser
+    /// candidate via CFBundleURLTypes. Open each in a new tab.
+    func application(_ application: NSApplication, open urls: [URL]) {
+        for url in urls {
+            windowController?.openExternalURL(url.absoluteString)
+        }
+    }
+
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
         // CRITICAL: must return false. When Chromium closes a browser
         // (Cmd+W on a focused page input), NSApp incorrectly fires this
