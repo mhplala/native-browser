@@ -10,20 +10,13 @@
 
   <main class="page">
 
-    <!-- ───────── Hero: time + greeting + weather entry ───────── -->
+    <!-- ───────── Hero: time + greeting ───────── -->
     <header class="hero">
-      <div class="hero-top">
-        <div class="meta">
-          <span class="live" aria-hidden="true"></span>
-          <time id="clock"></time>
-          <span class="dot" aria-hidden="true"></span>
-          <span id="date"></span>
-        </div>
-        <button class="chip weather-chip" data-action="weather-setup">
-          <span class="chip-icon">☀</span>
-          <span class="chip-label">设置位置</span>
-          <span class="chip-arrow">→</span>
-        </button>
+      <div class="meta">
+        <span class="live" aria-hidden="true"></span>
+        <time id="clock"></time>
+        <span class="dot" aria-hidden="true"></span>
+        <span id="date"></span>
       </div>
       <h1 id="greet"></h1>
     </header>
@@ -75,22 +68,6 @@
       </div>
     </section>
 
-    <!-- ───────── Today's read (hero image + articles) ───────── -->
-    <section class="block-section">
-      <div class="section-hd">
-        <h2>今日精选</h2>
-        <button class="hd-link" data-action="feed-sources">订阅源 →</button>
-      </div>
-      <div class="feed-empty glass">
-        <div class="feed-empty-title">尚未添加内容来源</div>
-        <div class="feed-empty-sub">添加 RSS 订阅或 Unsplash 集合来填充这块</div>
-        <div class="feed-empty-actions">
-          <button class="btn-pill" data-action="feed-add-rss">+ 添加 RSS</button>
-          <button class="btn-pill ghost" data-action="feed-add-photo">+ 每日图片</button>
-        </div>
-      </div>
-    </section>
-
     <!-- ───────── History + Read later (side by side) ───────── -->
     <section class="split-section">
       <div class="split-col">
@@ -110,29 +87,9 @@
         <div class="readlater glass">
           <div class="readlater-empty">
             <div class="readlater-empty-title">阅读队列是空的</div>
-            <div class="readlater-empty-sub">点击 <kbd>⌘⇧S</kbd> 保存当前页面到稍后阅读</div>
+            <div class="readlater-empty-sub">工具栏 🔖 按钮保存当前页面</div>
           </div>
         </div>
-      </div>
-    </section>
-
-    <!-- ───────── Notes ───────── -->
-    <section class="block-section">
-      <div class="section-hd">
-        <h2>笔记</h2>
-        <button class="hd-link" data-action="notes-all">全部 →</button>
-      </div>
-      <form class="notes-compose glass" data-action="note-add">
-        <input
-          class="notes-input"
-          type="text"
-          placeholder="记一个想法… (回车保存)"
-          spellcheck="false"
-        >
-        <button class="btn-pill" type="submit" disabled>保存</button>
-      </form>
-      <div class="notes-grid">
-        <div class="notes-empty">还没有笔记</div>
       </div>
     </section>
 
@@ -297,15 +254,6 @@
     });
     // (inline engine indicator is display-only — engine is switched via the
     // chip row below the search bar)
-    // Notes compose: enable submit button when there's content
-    {
-      const form = document.querySelector(".notes-compose");
-      const input = form.querySelector(".notes-input");
-      const btn = form.querySelector("button");
-      input.addEventListener("input", () => { btn.disabled = !input.value.trim(); });
-      form.addEventListener("submit", (e) => { e.preventDefault(); /* design preview only */ });
-    }
-
     setEngine(currentEngine);
     renderEngines();
     refreshClock();

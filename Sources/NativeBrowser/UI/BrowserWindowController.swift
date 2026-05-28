@@ -12,13 +12,9 @@ final class BrowserWindowController: NSWindowController, NSToolbarDelegate {
         static let forward   = NSToolbarItem.Identifier("forward")
         static let reload    = NSToolbarItem.Identifier("reload")
         static let address   = NSToolbarItem.Identifier("address")
-        // Stub entry points for the newtab features (no backend yet — these
-        // just announce themselves so the visual landing pad is in place).
+        // Stub entry points (no backend yet — placeholder alerts).
         static let bookmark  = NSToolbarItem.Identifier("bookmark")
         static let readLater = NSToolbarItem.Identifier("readLater")
-        static let notes     = NSToolbarItem.Identifier("notes")
-        static let weather   = NSToolbarItem.Identifier("weather")
-        static let feed      = NSToolbarItem.Identifier("feed")
         static let newTab    = NSToolbarItem.Identifier("newtab")
         static let menu      = NSToolbarItem.Identifier("menu")
     }
@@ -156,14 +152,14 @@ final class BrowserWindowController: NSWindowController, NSToolbarDelegate {
     }
 
     // Default layout:
-    //   [←][→][↻]  flex  [address]  flex  [★][📑][✏️][☀][📰][+][⋯]
+    //   [←][→][↻]  flex  [address]  flex  [★][📑][+][⋯]
     // At runtime reconcileToolbar inserts pills to the left of address / active-pill.
     func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
         [Item.back, Item.forward, Item.reload,
          .flexibleSpace,
          Item.address,
          .flexibleSpace,
-         Item.bookmark, Item.readLater, Item.notes, Item.weather, Item.feed,
+         Item.bookmark, Item.readLater,
          Item.newTab, Item.menu]
     }
 
@@ -172,7 +168,7 @@ final class BrowserWindowController: NSWindowController, NSToolbarDelegate {
             .flexibleSpace,
             Item.back, Item.forward, Item.reload,
             Item.address,
-            Item.bookmark, Item.readLater, Item.notes, Item.weather, Item.feed,
+            Item.bookmark, Item.readLater,
             Item.newTab, Item.menu
         ]
         // All tabs may appear as pills (including active tab when collapsed)
@@ -224,15 +220,6 @@ final class BrowserWindowController: NSWindowController, NSToolbarDelegate {
         case Item.readLater:
             return makeNativeItem(id: itemIdentifier, symbol: "bookmark",
                                   label: "稍后阅读", action: #selector(openReadLater))
-        case Item.notes:
-            return makeNativeItem(id: itemIdentifier, symbol: "square.and.pencil",
-                                  label: "笔记", action: #selector(openNotes))
-        case Item.weather:
-            return makeNativeItem(id: itemIdentifier, symbol: "sun.max",
-                                  label: "天气", action: #selector(openWeather))
-        case Item.feed:
-            return makeNativeItem(id: itemIdentifier, symbol: "newspaper",
-                                  label: "今日精选", action: #selector(openFeed))
         case Item.newTab:
             return makeNativeItem(id: itemIdentifier, symbol: "plus",
                                   label: "New Tab", action: #selector(openNewTab))
@@ -605,15 +592,6 @@ final class BrowserWindowController: NSWindowController, NSToolbarDelegate {
     }
     @objc private func openReadLater() {
         comingSoon(feature: "稍后阅读", note: "未来支持: ⌘⇧D 保存当前页, newtab 队列展示已读/未读")
-    }
-    @objc private func openNotes() {
-        comingSoon(feature: "笔记", note: "未来支持: 快速记录灵感, 全部笔记在 app://notes")
-    }
-    @objc private func openWeather() {
-        comingSoon(feature: "天气", note: "未来支持: 设置城市后, newtab 头部显示实时天气")
-    }
-    @objc private func openFeed() {
-        comingSoon(feature: "今日精选", note: "未来支持: 添加 RSS / Unsplash 来源, newtab 卡片展示")
     }
 
     private func comingSoon(feature: String, note: String) {
