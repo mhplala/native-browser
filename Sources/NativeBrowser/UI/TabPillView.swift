@@ -219,7 +219,11 @@ final class TabPillView: NSView {
     // MARK: - Helpers
 
     private func shortTitle(from title: String) -> String {
-        let raw = title.isEmpty ? "New Tab" : title
+        // Treat whitespace-only titles as empty — some sites set <title>
+        // to a single space, or leave it blank during the initial paint
+        // and only fill it in after JS runs.
+        let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        let raw = trimmed.isEmpty ? "New Tab" : trimmed
         return raw.count > 30 ? String(raw.prefix(30)) : raw
     }
 
@@ -245,11 +249,24 @@ final class TabPillItem: NSToolbarItem {
     }
 
     init(itemIdentifier: NSToolbarItem.Identifier, tab: TabItem) {
-        pillView = TabPillView(frame: NSRect(x: 0, y: 0, width: 140, height: 28))
+        pillView = TabPillView(frame: NSRect(x: 0, y: 0, width: 160, height: 28))
         super.init(itemIdentifier: itemIdentifier)
         pillView.configure(title: tab.state.title, favicon: tab.favicon, tabID: tab.id)
         view     = pillView
-        minSize  = NSSize(width: 80,  height: 28)
+
+        // minSize / maxSize on NSToolbarItem are deprecated in macOS 12+
+        // and ignored on macOS Tahoe — the toolbar happily stretches the
+        // pill across the whole centre group when there's free space.
+        // Pin the width with Auto Layout instead so we always look like a
+        // pill and not a runway.
+        pillView.translatesAutoresizingMaskIntoConstraints = false
+        NSLayoutConstraint.activate([
+            pillView.widthAnchor.constraint(greaterThanOrEqualToConstant: 100),
+            pillView.widthAnchor.constraint(lessThanOrEqualToConstant: 200),
+            pillView.heightAnchor.constraint(equalToConstant: 28),
+        ])
+        // Keep legacy values for older macOS that still honours them.
+        minSize  = NSSize(width: 100, height: 28)
         maxSize  = NSSize(width: 200, height: 28)
     }
 

@@ -1,0 +1,446 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <title>Copilot Browser · Design Gallery</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg-desktop: linear-gradient(135deg, #d4dff0 0%, #ead5dd 50%, #d0e1d6 100%);
+      --copilot-grad: linear-gradient(135deg, #7c3aed, #ec4899);
+      --copilot-purple: #7c3aed;
+      --copilot-glow: rgba(124, 58, 237, 0.35);
+      --text-primary: #1d1d1f;
+      --text-secondary: #6e6e73;
+      --text-tertiary: #a1a1a6;
+    }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", sans-serif;
+      background: var(--bg-desktop);
+      height: 100vh;
+      overflow: hidden;
+      color: var(--text-primary);
+      -webkit-font-smoothing: antialiased;
+      display: flex;
+    }
+
+    /* Sidebar */
+    .sidebar {
+      width: 300px;
+      flex-shrink: 0;
+      background: rgba(255, 255, 255, 0.72);
+      backdrop-filter: blur(40px) saturate(180%);
+      -webkit-backdrop-filter: blur(40px) saturate(180%);
+      height: 100vh;
+      overflow-y: auto;
+      border-right: 0.5px solid rgba(0, 0, 0, 0.08);
+      display: flex;
+      flex-direction: column;
+    }
+    .sidebar-header {
+      padding: 22px 22px 16px;
+      border-bottom: 0.5px solid rgba(0, 0, 0, 0.06);
+    }
+    .sidebar-title {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 15px;
+      font-weight: 700;
+    }
+    .sidebar-title .orb {
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      background: var(--copilot-grad);
+      box-shadow: 0 0 12px var(--copilot-glow);
+      animation: orbBreath 3s ease infinite;
+    }
+    @keyframes orbBreath {
+      0%, 100% { box-shadow: 0 0 10px var(--copilot-glow); }
+      50% { box-shadow: 0 0 18px var(--copilot-glow), 0 0 8px rgba(236, 72, 153, 0.3); }
+    }
+    .sidebar-sub {
+      font-size: 11.5px;
+      color: var(--text-secondary);
+      margin-top: 6px;
+    }
+
+    .sidebar-section {
+      padding: 16px 22px 6px;
+      font-size: 10px;
+      color: var(--text-tertiary);
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+    }
+
+    .sidebar-list { padding: 0 10px 4px; }
+
+    .item {
+      display: grid;
+      grid-template-columns: 36px 1fr;
+      gap: 10px;
+      padding: 10px;
+      border-radius: 10px;
+      cursor: pointer;
+      margin-bottom: 2px;
+      align-items: center;
+      transition: background 0.15s;
+      position: relative;
+    }
+    .item:hover { background: rgba(0, 0, 0, 0.04); }
+    .item.active {
+      background: white;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+    }
+    .item.active::before {
+      content: "";
+      position: absolute;
+      left: -10px;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 3px;
+      height: 26px;
+      background: var(--copilot-grad);
+      border-radius: 0 3px 3px 0;
+    }
+
+    .item-icon {
+      width: 36px;
+      height: 36px;
+      border-radius: 9px;
+      background: var(--copilot-grad);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: white;
+      font-size: 16px;
+      flex-shrink: 0;
+      box-shadow: 0 4px 12px var(--copilot-glow);
+    }
+    .item-name {
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--text-primary);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      line-height: 1.3;
+    }
+    .item-name .tag {
+      font-size: 9px;
+      padding: 1px 5px;
+      border-radius: 3px;
+      font-weight: 700;
+    }
+    .item-name .tag.anim {
+      background: rgba(124, 58, 237, 0.14);
+      color: var(--copilot-purple);
+    }
+    .item-name .tag.static {
+      background: rgba(0, 0, 0, 0.06);
+      color: var(--text-secondary);
+    }
+    .item-desc {
+      font-size: 10.5px;
+      color: var(--text-secondary);
+      margin-top: 2px;
+      line-height: 1.4;
+    }
+
+    .sidebar-footer {
+      margin-top: auto;
+      padding: 14px 22px 18px;
+      font-size: 10.5px;
+      color: var(--text-tertiary);
+      border-top: 0.5px solid rgba(0, 0, 0, 0.06);
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+    .sidebar-footer kbd {
+      background: rgba(0, 0, 0, 0.05);
+      padding: 1px 5px;
+      border-radius: 3px;
+      font-family: inherit;
+      font-size: 10px;
+      color: var(--text-secondary);
+    }
+
+    /* Main */
+    .main {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+    }
+
+    .topbar {
+      height: 46px;
+      background: rgba(255, 255, 255, 0.5);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      border-bottom: 0.5px solid rgba(0, 0, 0, 0.08);
+      display: flex;
+      align-items: center;
+      padding: 0 18px;
+      gap: 12px;
+      flex-shrink: 0;
+    }
+    .crumb {
+      font-size: 12.5px;
+      color: var(--text-secondary);
+    }
+    .crumb strong {
+      color: var(--text-primary);
+      font-weight: 600;
+    }
+    .topbar-actions {
+      margin-left: auto;
+      display: flex;
+      gap: 6px;
+    }
+    .top-btn {
+      border: none;
+      background: rgba(0, 0, 0, 0.04);
+      padding: 5px 11px;
+      border-radius: 7px;
+      font-size: 11.5px;
+      color: var(--text-primary);
+      cursor: pointer;
+      font-family: inherit;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .top-btn:hover { background: rgba(0, 0, 0, 0.08); }
+    .top-btn .file-name {
+      color: var(--text-tertiary);
+      font-family: "SF Mono", Menlo, monospace;
+      font-size: 10.5px;
+    }
+
+    .preview {
+      flex: 1;
+      position: relative;
+      overflow: hidden;
+    }
+    .preview iframe {
+      width: 100%;
+      height: 100%;
+      border: none;
+      display: block;
+      background: var(--bg-desktop);
+    }
+
+    .loading-overlay {
+      position: absolute;
+      inset: 0;
+      background: var(--bg-desktop);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 10;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.18s;
+    }
+    .loading-overlay.show {
+      opacity: 1;
+      pointer-events: auto;
+    }
+    .loading-orb {
+      width: 38px;
+      height: 38px;
+      border-radius: 50%;
+      background: var(--copilot-grad);
+      box-shadow: 0 0 24px var(--copilot-glow);
+      animation: pulse 1s ease infinite;
+    }
+    @keyframes pulse {
+      0%, 100% { transform: scale(1); opacity: 1; }
+      50% { transform: scale(1.2); opacity: 0.6; }
+    }
+  </style>
+</head>
+<body>
+
+<aside class="sidebar">
+  <div class="sidebar-header">
+    <div class="sidebar-title">
+      <span class="orb"></span>
+      <span>Copilot Browser</span>
+    </div>
+    <div class="sidebar-sub">设计稿汇总 · 6 屏</div>
+  </div>
+
+  <div class="sidebar-section">User Journey</div>
+  <div class="sidebar-list">
+
+    <div class="item" data-id="onboarding" data-file="copilot-onboarding.html" data-name="首启 Onboarding">
+      <div class="item-icon">🎯</div>
+      <div>
+        <div class="item-name">首启 Onboarding <span class="tag static">静态</span></div>
+        <div class="item-desc">隐私引导,默认开 toggle</div>
+      </div>
+    </div>
+
+    <div class="item" data-id="newtab" data-file="copilot-newtab.html" data-name="智能起点 Newtab">
+      <div class="item-icon">🌅</div>
+      <div>
+        <div class="item-name">智能起点 Newtab <span class="tag static">3 态</span></div>
+        <div class="item-desc">3 时段 + 上下文卡片</div>
+      </div>
+    </div>
+
+    <div class="item" data-id="copilot" data-file="copilot-mockup.html" data-name="Copilot 主对话">
+      <div class="item-icon">💬</div>
+      <div>
+        <div class="item-name">Copilot 主对话 <span class="tag static">3 态</span></div>
+        <div class="item-desc">浮窗 / 固定 / 气泡</div>
+      </div>
+    </div>
+
+  </div>
+
+  <div class="sidebar-section">AI 能力</div>
+  <div class="sidebar-list">
+
+    <div class="item" data-id="writer" data-file="copilot-writer.html" data-name="写作伴侣">
+      <div class="item-icon">✍️</div>
+      <div>
+        <div class="item-name">写作伴侣 <span class="tag static">4 态</span></div>
+        <div class="item-desc">Gmail 内输入框 AI</div>
+      </div>
+    </div>
+
+    <div class="item" data-id="context" data-file="copilot-context-writer.html" data-name="共享上下文">
+      <div class="item-icon">🔗</div>
+      <div>
+        <div class="item-name">共享上下文 <span class="tag anim">动画</span></div>
+        <div class="item-desc">跨 Tab 写作 · 核心命题</div>
+      </div>
+    </div>
+
+    <div class="item" data-id="automation" data-file="copilot-automation.html" data-name="Agent 自动执行">
+      <div class="item-icon">🤖</div>
+      <div>
+        <div class="item-name">Agent 自动执行 <span class="tag anim">动画</span></div>
+        <div class="item-desc">三平台比价 12s 流程</div>
+      </div>
+    </div>
+
+  </div>
+
+  <div class="sidebar-footer">
+    <div><kbd>↑↓</kbd> 切换 · <kbd>⌘O</kbd> 新窗口打开</div>
+    <div><kbd>R</kbd> 重载当前 · <kbd>1-6</kbd> 直达</div>
+  </div>
+</aside>
+
+<main class="main">
+  <div class="topbar">
+    <div class="crumb">
+      Copilot Browser / <strong id="crumb-name">智能起点 Newtab</strong>
+    </div>
+    <div class="topbar-actions">
+      <button class="top-btn">
+        <span class="file-name" id="file-name">copilot-newtab.html</span>
+      </button>
+      <button class="top-btn" id="reload-btn">↻ 重载</button>
+      <button class="top-btn" id="open-new-btn">↗ 新窗口</button>
+    </div>
+  </div>
+
+  <div class="preview">
+    <div class="loading-overlay" id="loading">
+      <div class="loading-orb"></div>
+    </div>
+    <iframe id="preview-frame" src="copilot-newtab.html"></iframe>
+  </div>
+</main>
+
+<script>
+  const items = document.querySelectorAll('.item');
+  const frame = document.getElementById('preview-frame');
+  const crumbName = document.getElementById('crumb-name');
+  const fileName = document.getElementById('file-name');
+  const loading = document.getElementById('loading');
+
+  function selectItem(id, push = true) {
+    const item = document.querySelector(`.item[data-id="${id}"]`);
+    if (!item) return;
+    items.forEach(i => i.classList.remove('active'));
+    item.classList.add('active');
+    item.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+
+    const file = item.dataset.file;
+    const name = item.dataset.name;
+    crumbName.textContent = name;
+    fileName.textContent = file;
+
+    loading.classList.add('show');
+    frame.src = file;
+
+    if (push) {
+      history.replaceState(null, '', `#${id}`);
+    }
+  }
+
+  items.forEach(item => {
+    item.addEventListener('click', () => selectItem(item.dataset.id));
+  });
+
+  frame.addEventListener('load', () => {
+    loading.classList.remove('show');
+  });
+
+  // 初始定位
+  const hash = location.hash.replace('#', '');
+  if (hash && document.querySelector(`.item[data-id="${hash}"]`)) {
+    selectItem(hash, false);
+  } else {
+    selectItem('newtab', false);
+  }
+
+  // 键盘导航
+  document.addEventListener('keydown', e => {
+    if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+
+    const itemArr = Array.from(items);
+    const current = document.querySelector('.item.active');
+    const idx = itemArr.indexOf(current);
+
+    if (e.key === 'ArrowDown' || e.key === 'j') {
+      const next = itemArr[(idx + 1) % itemArr.length];
+      selectItem(next.dataset.id);
+      e.preventDefault();
+    } else if (e.key === 'ArrowUp' || e.key === 'k') {
+      const next = itemArr[(idx - 1 + itemArr.length) % itemArr.length];
+      selectItem(next.dataset.id);
+      e.preventDefault();
+    } else if ((e.metaKey || e.ctrlKey) && e.key === 'o') {
+      window.open(frame.src, '_blank');
+      e.preventDefault();
+    } else if (e.key === 'r' && !e.metaKey && !e.ctrlKey) {
+      loading.classList.add('show');
+      frame.src = frame.src;
+      e.preventDefault();
+    } else if (e.key >= '1' && e.key <= '6') {
+      const n = parseInt(e.key) - 1;
+      if (itemArr[n]) selectItem(itemArr[n].dataset.id);
+      e.preventDefault();
+    }
+  });
+
+  document.getElementById('reload-btn').addEventListener('click', () => {
+    loading.classList.add('show');
+    frame.src = frame.src;
+  });
+  document.getElementById('open-new-btn').addEventListener('click', () => {
+    window.open(frame.src, '_blank');
+  });
+</script>
+</body>
+</html>
