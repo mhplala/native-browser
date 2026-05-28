@@ -135,8 +135,11 @@ button { font: inherit; color: inherit; }
   display: flex;
   align-items: center;
   gap: 4px;
-  border-radius: 14px;
-  padding: 4px 4px 4px 6px;
+  /* Full pill — pairs with the circular submit button for true concentric
+   * corners (any squarish radius would force fiddly inner=outer-padding math
+   * and still look off at the corners). */
+  border-radius: 9999px;
+  padding: 4px 4px 4px 8px;
   transition: border-color .15s ease, box-shadow .2s ease, background-color .15s ease;
 }
 .search:focus-within {
@@ -158,10 +161,11 @@ button { font: inherit; color: inherit; }
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  padding: 8px 12px 8px 8px;
+  padding: 8px 14px 8px 6px;
   border: 0;
   background: transparent;
-  border-radius: 10px;
+  /* Pill — concentric with the search container's left curve. */
+  border-radius: 9999px;
   color: var(--fg2);
   font-size: 12.5px;
   font-weight: 600;
@@ -196,8 +200,9 @@ button { font: inherit; color: inherit; }
 .search-input::placeholder { color: var(--fg4); }
 
 .search-submit {
-  width: 36px; height: 36px;
-  border-radius: 10px;
+  width: 38px; height: 38px;
+  /* Concentric with the pill container — both fully round. */
+  border-radius: 50%;
   border: 0;
   background: var(--fg1);
   color: var(--bg);
