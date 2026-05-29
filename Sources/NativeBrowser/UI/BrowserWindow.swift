@@ -20,6 +20,8 @@ final class BrowserWindow: NSWindow, NSWindowDelegate {
     var onCloseTab: (() -> Void)?
     /// Closure → controller's create tab.
     var onNewTab: (() -> Void)?
+    /// Closure → controller's reload (or stop if loading).
+    var onReload: (() -> Void)?
 
     private var allowClose = false
     /// Set in windowShouldClose: when the close came from a real mouseUp
@@ -68,6 +70,12 @@ final class BrowserWindow: NSWindow, NSWindowDelegate {
             return true
         case "t":
             onNewTab?()
+            return true
+        case "r":
+            // Cmd+R must beat Chromium's own reload accelerator (which
+            // would also reload, but bypass our state — and dropped
+            // bytes can confuse the loading-progress bar).
+            onReload?()
             return true
         default:
             return false

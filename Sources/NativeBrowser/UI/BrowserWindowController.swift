@@ -95,6 +95,9 @@ final class BrowserWindowController: NSWindowController, NSToolbarDelegate {
             guard let self else { return }
             self.tabManager.closeTab(id: self.tabManager.activeTab.id)
         }
+        window.onReload = { [weak self] in
+            self?.reloadOrStop()
+        }
         window.onNewTab = { [weak self] in
             self?.tabManager.createTab(url: "app://newtab")
         }
@@ -187,6 +190,11 @@ final class BrowserWindowController: NSWindowController, NSToolbarDelegate {
             // event so the system's default performClose: doesn't kill the
             // window. (closeTab is a no-op for the last tab by design.)
             tabManager.closeTab(id: tabManager.activeTab.id)
+            return nil
+        case "r":
+            // Reload current tab. reloadOrStop also handles in-flight loads
+            // (becomes a stop) — matches what the toolbar ↻ button does.
+            reloadOrStop()
             return nil
         default:
             if let chars = event.charactersIgnoringModifiers,
