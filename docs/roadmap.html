@@ -1,0 +1,626 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>Native Browser · 能做啥 roadmap</title>
+<style>
+  :root {
+    --bg: #fafaf8;
+    --fg: #1a1a1a;
+    --muted: #6a6a6a;
+    --card: #fff;
+    --line: #e4e4e0;
+    --accent: #4f46e5;
+    --warm: #ea580c;
+    --good: #16a34a;
+    --cool: #0891b2;
+    --shadow: 0 1px 2px rgba(0,0,0,.04), 0 4px 16px rgba(0,0,0,.04);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0e0e10;
+      --fg: #e8e8e6;
+      --muted: #8a8a87;
+      --card: #19191c;
+      --line: #2a2a2e;
+      --accent: #8b85ff;
+      --warm: #fb923c;
+      --good: #4ade80;
+      --cool: #22d3ee;
+      --shadow: 0 1px 2px rgba(0,0,0,.3), 0 8px 24px rgba(0,0,0,.4);
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: var(--bg); color: var(--fg); }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", system-ui, sans-serif;
+    font-size: 15px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+  }
+  .wrap { max-width: 1200px; margin: 0 auto; padding: 56px 32px 96px; }
+  .hero { margin-bottom: 48px; }
+  .hero h1 {
+    font-size: 40px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    margin: 0 0 12px;
+  }
+  .hero .sub {
+    color: var(--muted);
+    font-size: 17px;
+    max-width: 700px;
+  }
+  .hero .tag {
+    display: inline-block;
+    margin-top: 16px;
+    padding: 4px 12px;
+    background: var(--accent);
+    color: white;
+    font-size: 12px;
+    border-radius: 999px;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+  }
+  h2 {
+    font-size: 14px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin: 48px 0 16px;
+  }
+  /* 4-column grid */
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 16px;
+  }
+  @media (max-width: 1000px) { .grid { grid-template-columns: repeat(2, 1fr); } }
+  @media (max-width: 600px)  { .grid { grid-template-columns: 1fr; } }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 20px;
+    box-shadow: var(--shadow);
+  }
+  .card .head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 4px;
+  }
+  .card .head .icon { font-size: 20px; }
+  .card .head h3 {
+    margin: 0;
+    font-size: 16px;
+    font-weight: 700;
+  }
+  .card .lead {
+    font-size: 12px;
+    color: var(--muted);
+    margin-bottom: 16px;
+    min-height: 32px;
+  }
+  .item {
+    padding: 12px 0;
+    border-top: 1px solid var(--line);
+  }
+  .item:last-child { padding-bottom: 0; }
+  .item .name {
+    font-weight: 600;
+    font-size: 14px;
+    margin-bottom: 4px;
+  }
+  .item .desc {
+    font-size: 12.5px;
+    color: var(--muted);
+    line-height: 1.45;
+    margin-bottom: 6px;
+  }
+  .badges {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .badge {
+    font-size: 11px;
+    padding: 2px 7px;
+    border-radius: 4px;
+    font-variant-numeric: tabular-nums;
+  }
+  .badge.effort { background: rgba(99,102,241,0.12); color: var(--accent); }
+  .badge.impact { background: rgba(22,163,74,0.12); color: var(--good); }
+  .badge.unique { background: rgba(234,88,12,0.12); color: var(--warm); }
+  .badge.share  { background: rgba(8,145,178,0.12); color: var(--cool); }
+
+  /* Priority matrix */
+  .matrix {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 24px;
+    box-shadow: var(--shadow);
+  }
+  .matrix-grid {
+    display: grid;
+    grid-template-columns: 80px 1fr 1fr;
+    grid-template-rows: 40px 1fr 1fr;
+    gap: 0;
+  }
+  .ml-label, .mt-label {
+    color: var(--muted);
+    font-size: 12px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .mt-label { border-bottom: 1px solid var(--line); }
+  .ml-label { border-right: 1px solid var(--line); }
+  .quadrant {
+    padding: 16px;
+    min-height: 180px;
+  }
+  .quadrant.q-hi-lo { border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+  .quadrant.q-hi-hi { border-bottom: 1px solid var(--line); }
+  .quadrant.q-lo-lo { border-right: 1px solid var(--line); }
+  .qtitle {
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--muted);
+    margin-bottom: 8px;
+  }
+  .quadrant ul { margin: 0; padding-left: 14px; font-size: 13px; }
+  .quadrant li { margin-bottom: 4px; }
+  .quadrant.q-lo-hi { background: rgba(99,102,241,0.05); }
+  .quadrant.q-lo-hi .qtitle { color: var(--accent); font-weight: 600; }
+
+  /* Roadmap */
+  .roadmap {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 16px;
+  }
+  .phase {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 20px;
+    box-shadow: var(--shadow);
+    position: relative;
+  }
+  .phase .when {
+    font-size: 11px;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    margin-bottom: 4px;
+  }
+  .phase h4 {
+    margin: 0 0 12px;
+    font-size: 17px;
+    font-weight: 700;
+  }
+  .phase ul { margin: 0; padding-left: 18px; font-size: 13.5px; }
+  .phase li { margin-bottom: 6px; line-height: 1.45; }
+  .phase.now h4::before  { content: "①"; margin-right: 8px; color: var(--good); }
+  .phase.next h4::before { content: "②"; margin-right: 8px; color: var(--accent); }
+  .phase.amb  h4::before { content: "③"; margin-right: 8px; color: var(--warm); }
+
+  /* Stack diagram */
+  .stack {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 24px;
+    box-shadow: var(--shadow);
+    overflow-x: auto;
+  }
+  .stack-row {
+    display: flex;
+    gap: 12px;
+    margin-bottom: 12px;
+    align-items: stretch;
+  }
+  .stack-row:last-child { margin-bottom: 0; }
+  .stack-block {
+    background: rgba(99,102,241,0.06);
+    border: 1px solid rgba(99,102,241,0.18);
+    border-radius: 8px;
+    padding: 12px 16px;
+    flex: 1;
+    font-size: 13px;
+    min-width: 140px;
+  }
+  .stack-block.infra {
+    background: rgba(234,88,12,0.06);
+    border-color: rgba(234,88,12,0.2);
+  }
+  .stack-block.base {
+    background: rgba(22,163,74,0.06);
+    border-color: rgba(22,163,74,0.18);
+  }
+  .stack-block .label {
+    font-size: 11px;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    margin-bottom: 2px;
+  }
+  .stack-block .name {
+    font-weight: 600;
+  }
+
+  footer {
+    margin-top: 64px;
+    padding-top: 24px;
+    border-top: 1px solid var(--line);
+    color: var(--muted);
+    font-size: 12px;
+  }
+  code {
+    background: rgba(127,127,127,0.12);
+    padding: 1px 5px;
+    border-radius: 3px;
+    font-family: "SF Mono", Menlo, monospace;
+    font-size: 0.9em;
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="hero">
+    <div class="tag">✓ CEF 148 + proprietary codecs · 已就位</div>
+    <h1>解锁的能力地图</h1>
+    <div class="sub">
+      之前用 Spotify CDN 的 stock CEF 不可能做的事。
+      <strong>fork chromium 的唯一不可替代价值</strong> 是改 chromium 自己的行为，
+      而不只是给它喂网页。下面分四档展开，每张卡片是一个可落地的 project。
+    </div>
+  </div>
+
+  <!-- ───────────── 4-quadrant capability cards ───────────── -->
+
+  <h2>能力矩阵</h2>
+  <div class="grid">
+
+    <div class="card">
+      <div class="head"><span class="icon">🛡️</span><h3>隐私 / 反追踪</h3></div>
+      <div class="lead">stock chromium 收集的 signal 你都能噪化或锁定。MV3 之后扩展永远做不到。</div>
+      <div class="item">
+        <div class="name">Canvas / WebGL farbling</div>
+        <div class="desc">canvas pixel readback 注 imperceptible noise，WebGL renderer 字符串伪造</div>
+        <div class="badges">
+          <span class="badge effort">1w</span>
+          <span class="badge impact">高</span>
+          <span class="badge unique">扩展做不到</span>
+        </div>
+      </div>
+      <div class="item">
+        <div class="name">AudioContext / 字体列表</div>
+        <div class="desc">±epsilon 抖动 + 字体枚举限制返回系统通用 8 种</div>
+        <div class="badges">
+          <span class="badge effort">3d</span>
+          <span class="badge impact">中</span>
+          <span class="badge unique">扩展做不到</span>
+        </div>
+      </div>
+      <div class="item">
+        <div class="name">Battery / Sensor / Network info API 关</div>
+        <div class="desc">关这些"暗 API" — 没用反而暴露指纹</div>
+        <div class="badges">
+          <span class="badge effort">1d</span>
+          <span class="badge impact">中</span>
+          <span class="badge unique">扩展做不到</span>
+        </div>
+      </div>
+      <div class="item">
+        <div class="name">Net-stack 广告/tracker 拦截</div>
+        <div class="desc">在 url_loader 层做 EasyList 过滤，比 uBlock 快一个数量级</div>
+        <div class="badges">
+          <span class="badge effort">2w</span>
+          <span class="badge impact">高</span>
+          <span class="badge unique">MV3 砍了</span>
+        </div>
+      </div>
+      <div class="item">
+        <div class="name">Per-site cookie jar</div>
+        <div class="desc">每站点独立 cookie 隔离（不只 incognito mode 二选一）</div>
+        <div class="badges">
+          <span class="badge effort">1w</span>
+          <span class="badge impact">中</span>
+          <span class="badge unique">扩展做不到</span>
+        </div>
+      </div>
+      <div class="item">
+        <div class="name">DoH / HTTPS-only / WebRTC IP 防泄漏</div>
+        <div class="desc">默认 ON + 强制 lockdown，省得用户每次都设</div>
+        <div class="badges">
+          <span class="badge effort">2d</span>
+          <span class="badge impact">中</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="head"><span class="icon">🤖</span><h3>AI / Agent</h3></div>
+      <div class="lead">chrome://ai/ + AIService。一旦基础设施有了，每个新功能 2-3 天。</div>
+      <div class="item">
+        <div class="name">基础设施：AIService + chrome://ai/</div>
+        <div class="desc">browser-process 一等公民，Mojo IPC，前端 WebUI，复用 chromium 已优化的 page text 提取</div>
+        <div class="badges">
+          <span class="badge effort">1-2w</span>
+          <span class="badge impact">必须先做</span>
+          <span class="badge share">基础设施 ★</span>
+        </div>
+      </div>
+      <div class="item">
+        <div class="name">Cmd+Shift+S = 当前页面总结</div>
+        <div class="desc">side panel 30s 出摘要，stream 模式。比扩展 fast 10-100x（无 IPC overhead）</div>
+        <div class="badges">
+          <span class="badge effort">3d</span>
+          <span class="badge impact">高</span>
+        </div>
+      </div>
+      <div class="item">
+        <div class="name">Omnibox AI 问答</div>
+        <div class="desc">地址栏输入 <code>?</code> 开头 → 不走 google，直接问 LLM，结果新 tab</div>
+        <div class="badges">
+          <span class="badge effort">3d</span>
+          <span class="badge impact">高</span>
+          <span class="badge unique">扩展受 omnibox API 限制</span>
+        </div>
+      </div>
+      <div class="item">
+        <div class="name">右键选中文 → ask LLM</div>
+        <div class="desc">native context menu，自动带 selection + 整页 markdown 作为 context</div>
+        <div class="badges">
+          <span class="badge effort">2d</span>
+          <span class="badge impact">高</span>
+        </div>
+      </div>
+      <div class="item">
+        <div class="name">页面 archive + 全文搜索</div>
+        <div class="desc">每次 NavigationCommit 后 LLM 提取摘要 + 全文存本地。一年后还能搜出来</div>
+        <div class="badges">
+          <span class="badge effort">2w</span>
+          <span class="badge impact">高</span>
+        </div>
+      </div>
+      <div class="item">
+        <div class="name">Agent 浏览器（实验）</div>
+        <div class="desc">本地 native API 给 AI agent driver。比 Puppeteer DevTools Protocol 省掉 IPC</div>
+        <div class="badges">
+          <span class="badge effort">1m</span>
+          <span class="badge impact">★高潜力</span>
+          <span class="badge unique">没人做得快过</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="head"><span class="icon">⚡</span><h3>UX / 工作流</h3></div>
+      <div class="lead">改浏览器 UI 行为，而不只是网页内容。Arc / Brave 走的就是这条。</div>
+      <div class="item">
+        <div class="name">Native Vim mode</div>
+        <div class="desc">在 input event 路由层加 vim layer，整个 UI 都能 vim（不只是网页内）</div>
+        <div class="badges">
+          <span class="badge effort">1w</span>
+          <span class="badge impact">中</span>
+        </div>
+      </div>
+      <div class="item">
+        <div class="name">Workspace / Project tab 分组</div>
+        <div class="desc">tab 按项目分组，切换 workspace 整组 tab 切换。Arc 同款</div>
+        <div class="badges">
+          <span class="badge effort">2w</span>
+          <span class="badge impact">高</span>
+        </div>
+      </div>
+      <div class="item">
+        <div class="name">Vertical tabs / split view</div>
+        <div class="desc">Arc 左侧栏 + Edge split view。复用 chromium tabstrip 框架重画</div>
+        <div class="badges">
+          <span class="badge effort">2w</span>
+          <span class="badge impact">中</span>
+        </div>
+      </div>
+      <div class="item">
+        <div class="name">默认每 tab 临时存储 + pinned 持久化</div>
+        <div class="desc">普通 tab 关掉自动清，pinned 那批走持久。Arc 半成品</div>
+        <div class="badges">
+          <span class="badge effort">1w</span>
+          <span class="badge impact">中</span>
+        </div>
+      </div>
+      <div class="item">
+        <div class="name">Site-scoped userscript 注入</div>
+        <div class="desc">每站点自定义 JS/CSS，不用装 Tampermonkey，注入更早（DOMContentLoaded 前）</div>
+        <div class="badges">
+          <span class="badge effort">1w</span>
+          <span class="badge impact">中</span>
+        </div>
+      </div>
+      <div class="item">
+        <div class="name">完美 session 持久化</div>
+        <div class="desc">关机 / 崩溃后所有 tab / scroll / form state 100% 恢复</div>
+        <div class="badges">
+          <span class="badge effort">1w</span>
+          <span class="badge impact">中</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="head"><span class="icon">🚀</span><h3>性能 / 体验小料</h3></div>
+      <div class="lead">改 chromium 默认值，几小时就能 ship。多数小但累积起来体感明显。</div>
+      <div class="item">
+        <div class="name">PGO 重 build（5-10% 速度）</div>
+        <div class="desc">这次为简化关了 PGO。下次升级 CEF 时 enable，自动下 Google PGO profiles</div>
+        <div class="badges">
+          <span class="badge effort">1d</span>
+          <span class="badge impact">中</span>
+        </div>
+      </div>
+      <div class="item">
+        <div class="name">Widevine CDM</div>
+        <div class="desc">从 Google Chrome 拷 WidevineCdm/ 目录，解锁 Netflix / Disney+ / Spotify Premium</div>
+        <div class="badges">
+          <span class="badge effort">2h</span>
+          <span class="badge impact">高</span>
+        </div>
+      </div>
+      <div class="item">
+        <div class="name">激进 prefetch / preconnect</div>
+        <div class="desc">链接还没 hover 就开始 DNS + TLS handshake</div>
+        <div class="badges">
+          <span class="badge effort">2d</span>
+          <span class="badge impact">中</span>
+        </div>
+      </div>
+      <div class="item">
+        <div class="name">Cache 大小 + retention 调大</div>
+        <div class="desc">chromium 默认 disk cache 比较小，SSD 充裕 → 10GB+ 更激进</div>
+        <div class="badges">
+          <span class="badge effort">2h</span>
+          <span class="badge impact">低</span>
+        </div>
+      </div>
+      <div class="item">
+        <div class="name">chrome://flags 默认 ON 一批</div>
+        <div class="desc">把常用 experimental flag 编进 default ON，省每次手开</div>
+        <div class="badges">
+          <span class="badge effort">2h</span>
+          <span class="badge impact">低</span>
+        </div>
+      </div>
+      <div class="item">
+        <div class="name">默认字体 / 渲染调优</div>
+        <div class="desc">UI 字体跟 macOS SF Pro 一致，渲染 antialiasing 跟系统对齐</div>
+        <div class="badges">
+          <span class="badge effort">1d</span>
+          <span class="badge impact">低</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ───────────── Stack diagram ───────────── -->
+
+  <h2>共享基础设施栈</h2>
+  <div class="stack">
+    <div class="stack-row">
+      <div class="stack-block">Cmd+Shift+S 摘要</div>
+      <div class="stack-block">Omnibox AI</div>
+      <div class="stack-block">右键 Ask LLM</div>
+      <div class="stack-block">Page archive</div>
+      <div class="stack-block">Agent driver</div>
+    </div>
+    <div class="stack-row">
+      <div class="stack-block infra"><span class="label">基础设施</span><span class="name">AIService</span></div>
+      <div class="stack-block infra"><span class="label">基础设施</span><span class="name">ContentExtractor</span></div>
+      <div class="stack-block infra"><span class="label">基础设施</span><span class="name">chrome://ai/ WebUI</span></div>
+      <div class="stack-block infra"><span class="label">基础设施</span><span class="name">Mojo IPC ai.mojom</span></div>
+    </div>
+    <div class="stack-row">
+      <div class="stack-block base"><span class="label">底层</span><span class="name">CEF 148 + proprietary codecs ✓</span></div>
+      <div class="stack-block base"><span class="label">底层</span><span class="name">Chromium build pipeline ✓</span></div>
+      <div class="stack-block base"><span class="label">底层</span><span class="name">NativeBrowser app shell ✓</span></div>
+    </div>
+  </div>
+
+  <!-- ───────────── Priority matrix ───────────── -->
+
+  <h2>优先级矩阵</h2>
+  <div class="matrix">
+    <div class="matrix-grid">
+      <div></div>
+      <div class="mt-label">低价值</div>
+      <div class="mt-label">高价值</div>
+
+      <div class="ml-label">高工作量</div>
+      <div class="quadrant q-hi-lo">
+        <div class="qtitle">⚠ 暂缓</div>
+        <ul>
+          <li>大改 chromium tabstrip 重做 UI</li>
+          <li>fork 一个 chromium variant 给特定 SaaS</li>
+        </ul>
+      </div>
+      <div class="quadrant q-hi-hi">
+        <div class="qtitle">🎯 中期</div>
+        <ul>
+          <li>Net-stack ad block</li>
+          <li>Workspace tab 分组</li>
+          <li>Page archive + 全文搜</li>
+          <li>Agent driver</li>
+        </ul>
+      </div>
+
+      <div class="ml-label">低工作量</div>
+      <div class="quadrant q-lo-lo">
+        <div class="qtitle">补丁</div>
+        <ul>
+          <li>flags 默认 ON</li>
+          <li>cache 大小调</li>
+          <li>字体微调</li>
+        </ul>
+      </div>
+      <div class="quadrant q-lo-hi">
+        <div class="qtitle">★ 先做</div>
+        <ul>
+          <li><strong>Widevine CDM 拷贝</strong>（解锁 Netflix）</li>
+          <li><strong>Fingerprint defense pack</strong></li>
+          <li><strong>Cmd+Shift+S 摘要 MVP</strong></li>
+          <li>finalize-distrib 自动化脚本</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <!-- ───────────── Roadmap ───────────── -->
+
+  <h2>建议 roadmap</h2>
+  <div class="roadmap">
+    <div class="phase now">
+      <div class="when">本周</div>
+      <h4>Quick wins</h4>
+      <ul>
+        <li><strong>finalize-distrib.sh</strong> 把这次的手刀脚本化，下次升 CEF 一键</li>
+        <li><strong>拷 Widevine CDM</strong> 从 Google Chrome.app，2 小时解锁所有 DRM 视频</li>
+        <li><strong>Fingerprint pack</strong> Brave farbling patch port 到 chromium 148</li>
+        <li><strong>PGO 开启</strong> 拿回 5-10% 性能</li>
+      </ul>
+    </div>
+    <div class="phase next">
+      <div class="when">下个月</div>
+      <h4>AI 基础设施</h4>
+      <ul>
+        <li><strong>chrome://ai/</strong> WebUI + AIService 框架</li>
+        <li><strong>ContentExtractor</strong> 从任意 tab 干净抓 text</li>
+        <li><strong>Cmd+Shift+S 摘要</strong> 第一个 user-facing 功能</li>
+        <li><strong>Omnibox AI 问答</strong> 接入</li>
+      </ul>
+    </div>
+    <div class="phase amb">
+      <div class="when">野心 mode</div>
+      <h4>差异化</h4>
+      <ul>
+        <li><strong>Net-stack ad block engine</strong> 比 uBlock 快一个数量级</li>
+        <li><strong>Page archive 全文搜</strong> "那个讲 LLM attention 的博客" 一搜就出</li>
+        <li><strong>Workspace</strong> Arc-style 项目化 tab</li>
+        <li><strong>Agent driver native</strong> AI 直接驱动浏览器，差异化卖点</li>
+      </ul>
+    </div>
+  </div>
+
+  <footer>
+    生成自 NativeBrowser 自编 CEF 148 · proprietary codecs ✓ ·
+    <code>~/Dev/浏览器/docs/roadmap.html</code>
+  </footer>
+
+</div>
+</body>
+</html>
