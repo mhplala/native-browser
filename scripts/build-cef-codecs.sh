@@ -63,8 +63,12 @@ export PATH="$DEPOT_TOOLS_DIR:$PATH"
 
 # Tell depot_tools we're not at Google — it otherwise tries to upload metrics.
 export DEPOT_TOOLS_METRICS=0
-# Don't auto-update depot_tools mid-build (we pin it ourselves).
-export DEPOT_TOOLS_UPDATE=0
+# DO NOT set DEPOT_TOOLS_UPDATE=0 — it also blocks the cipd bootstrap that
+# downloads vpython3/python3 bins. Without bootstrap, `gn gen` fails with
+# "python3_bin_reldir.txt not found. need to initialize depot_tools by
+# running gclient, update_depot_tools or ensure_bootstrap." Let depot_tools
+# self-bootstrap normally; it won't actually push us to a new branch within
+# a single build run.
 # Newer Chromium expects this exact toolchain layout flag.
 export GCLIENT_PY3=1
 
