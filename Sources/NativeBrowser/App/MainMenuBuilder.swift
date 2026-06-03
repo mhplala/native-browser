@@ -85,6 +85,21 @@ enum MainMenuBuilder {
         // with that interception because NSApp consults menu key equivalents
         // BEFORE the window's sendEvent runs.
 
+        // ── AI menu ──
+        // Discoverable entry points for the AI features. Menu key
+        // equivalents go through NSApp's menu dispatch BEFORE windows
+        // see the event — which is fine for these because they're
+        // pure first-responder actions (no Chromium accelerator
+        // race like Cmd+W/Cmd+T have).
+        let aiItem = NSMenuItem()
+        let aiMenu = NSMenu(title: "AI")
+        let summarize = aiMenu.addItem(withTitle: "Summarize Page",
+                                       action: #selector(BrowserWindowController.summarizePage(_:)),
+                                       keyEquivalent: "s")
+        summarize.keyEquivalentModifierMask = [.command, .shift]
+        aiItem.submenu = aiMenu
+        main.addItem(aiItem)
+
         // ── Window menu ──
         let windowItem = NSMenuItem()
         let windowMenu = NSMenu(title: "Window")

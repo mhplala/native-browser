@@ -15,6 +15,9 @@
 #include "include/cef_browser_process_handler.h"
 #include "include/cef_command_line.h"
 #include "include/cef_request_context.h"
+#include "include/cef_request.h"
+#include "include/cef_string_visitor.h"
+#include "include/cef_urlrequest.h"
 #include "include/wrapper/cef_library_loader.h"
 
 static NSString *NativeBrowserCEFLastError = @"";
@@ -36,6 +39,87 @@ static void SetCEFString(cef_string_t *target, NSString *value) {
 static void SetLastError(NSString *message) {
     NativeBrowserCEFLastError = [message copy];
 }
+
+// Streaming POST client that bridges CefURLRequestClient byte callbacks
+// into Obj-C blocks. Used by SummaryService (and any other Swift code
+// that wants chromium's net stack — with system proxy + TLS — for a
+// long-lived SSE-style request). Lives as long as CEF's CefRefPtr
+// holds it (i.e. until the request completes).
+class StreamingURLClient : public CefURLRequestClient {
+ public:
+    StreamingURLClient(void (^onChunk)(NSData *),
+                       void (^onComplete)(NSError * _Nullable))
+        : on_chunk_([onChunk copy]),
+          on_complete_([onComplete copy]) {}
+
+    void OnRequestComplete(CefRefPtr<CefURLRequest> request) override {
+        const auto status = request->GetRequestStatus();
+        NSError *error = nil;
+        if (status != UR_SUCCESS) {
+            CefURLRequest::ErrorCode ec = request->GetRequestError();
+            error = [NSError errorWithDomain:@"NativeBrowser.CEFURLRequest"
+                                        code:static_cast<NSInteger>(ec)
+                                    userInfo:@{NSLocalizedDescriptionKey:
+                                        [NSString stringWithFormat:@"CEF URL request failed (status=%d ec=%d)",
+                                                                   static_cast<int>(status),
+                                                                   static_cast<int>(ec)]}];
+        }
+        void (^cb)(NSError * _Nullable) = on_complete_;
+        dispatch_async(dispatch_get_main_queue(), ^{ cb(error); });
+    }
+
+    void OnUploadProgress(CefRefPtr<CefURLRequest>, int64_t, int64_t) override {}
+    void OnDownloadProgress(CefRefPtr<CefURLRequest>, int64_t, int64_t) override {}
+
+    void OnDownloadData(CefRefPtr<CefURLRequest> /*request*/,
+                        const void *data,
+                        size_t data_length) override {
+        if (data_length == 0 || data == nullptr) return;
+        NSData *chunk = [NSData dataWithBytes:data length:data_length];
+        void (^cb)(NSData *) = on_chunk_;
+        dispatch_async(dispatch_get_main_queue(), ^{ cb(chunk); });
+    }
+
+    bool GetAuthCredentials(bool /*isProxy*/,
+                            const CefString& /*host*/,
+                            int /*port*/,
+                            const CefString& /*realm*/,
+                            const CefString& /*scheme*/,
+                            CefRefPtr<CefAuthCallback> /*callback*/) override {
+        return false;
+    }
+
+ private:
+    void (^on_chunk_)(NSData *);
+    void (^on_complete_)(NSError * _Nullable);
+    IMPLEMENT_REFCOUNTING(StreamingURLClient);
+    DISALLOW_COPY_AND_ASSIGN(StreamingURLClient);
+};
+
+// CefStringVisitor adapter that hands back a captured Obj-C completion
+// block. CEF will keep us alive through CefRefPtr until Visit() fires
+// (exactly once, on a CEF thread — we trampoline to the main queue so
+// callers don't have to think about thread context).
+class TextVisitor : public CefStringVisitor {
+ public:
+    explicit TextVisitor(void (^completion)(NSString * _Nullable))
+        : completion_([completion copy]) {}
+
+    void Visit(const CefString& string) override {
+        NSString *text = NSStringFromCefString(string);
+        // Block copy retains; explicit local ref keeps ARC happy when
+        // we hand it to dispatch_async out of a C++ method.
+        void (^cb)(NSString * _Nullable) = completion_;
+        dispatch_async(dispatch_get_main_queue(), ^{
+            cb(text);
+        });
+    }
+
+ private:
+    void (^completion_)(NSString * _Nullable);
+    IMPLEMENT_REFCOUNTING(TextVisitor);
+    DISALLOW_COPY_AND_ASSIGN(TextVisitor);
+};
 
 static NSHashTable<CEFBrowserBridge *> *DeferredBrowserBridges(void) {
     if (NativeBrowserCEFDeferredBrowserBridges == nil) {
@@ -161,6 +245,27 @@ public:
         // subsequent launches are silent.
         if (process_type.empty() && !command_line->HasSwitch("password-store")) {
             command_line->AppendSwitchWithValue("password-store", "basic");
+        }
+
+        // Optionally force chromium net stack through a fixed HTTP proxy.
+        // Default: empty → chromium reads macOS system proxy settings
+        // normally. Set this if you're behind a firewall where chromium's
+        // built-in PAC resolver doesn't pick the right route for some
+        // domains (e.g. GFW SNI-reset for .cc TLDs on PRC-IDC IPs even
+        // though they resolve as "national"; pinning to a local Clash /
+        // Surge / V2Ray HTTP listener forces every request to CONNECT
+        // through that proxy and let it apply its own rules).
+        //
+        // Configure once via:
+        //   defaults write app.steve.nativebrowser ChromiumProxy 'http://127.0.0.1:7897'
+        NSString *proxyURL = [[NSUserDefaults standardUserDefaults] stringForKey:@"ChromiumProxy"];
+        if (proxyURL.length > 0 && !command_line->HasSwitch("proxy-server")) {
+            command_line->AppendSwitchWithValue("proxy-server", StdStringFromNSString(proxyURL));
+            // localhost / .lan / 169.254 (link-local) must stay direct so
+            // app:// scheme + dev servers + AirPlay style discovery work.
+            command_line->AppendSwitchWithValue(
+                "proxy-bypass-list",
+                "<local>;localhost;127.0.0.1;169.254.0.0/16");
         }
     }
 
@@ -359,6 +464,55 @@ static CefRefPtr<NativeBrowserCEFApp> NativeBrowserCEFAppInstance;
     NativeBrowserCEFLibraryLoader.reset();
 }
 
++ (void)streamPOST:(NSString *)url
+       bearerToken:(NSString *)bearerToken
+              body:(NSData *)body
+           onChunk:(void (^)(NSData *))onChunk
+        onComplete:(void (^)(NSError * _Nullable))onComplete {
+    if (!NativeBrowserCEFStarted) {
+        NSError *err = [NSError errorWithDomain:@"NativeBrowser.CEFURLRequest"
+                                           code:-1
+                                       userInfo:@{NSLocalizedDescriptionKey: @"CEF not started"}];
+        if (onComplete) {
+            dispatch_async(dispatch_get_main_queue(), ^{ onComplete(err); });
+        }
+        return;
+    }
+
+    CefRefPtr<CefRequest> request = CefRequest::Create();
+    CefString cefURL;
+    cefURL.FromString(StdStringFromNSString(url));
+    request->SetURL(cefURL);
+    request->SetMethod(CefString("POST"));
+
+    CefRequest::HeaderMap headers;
+    headers.insert({CefString("Content-Type"), CefString("application/json")});
+    headers.insert({CefString("Accept"), CefString("text/event-stream")});
+    if (bearerToken.length > 0) {
+        const std::string auth = std::string("Bearer ") + StdStringFromNSString(bearerToken);
+        headers.insert({CefString("Authorization"), CefString(auth)});
+    }
+    request->SetHeaderMap(headers);
+
+    if (body.length > 0) {
+        CefRefPtr<CefPostData> postData = CefPostData::Create();
+        CefRefPtr<CefPostDataElement> element = CefPostDataElement::Create();
+        element->SetToBytes(body.length, body.bytes);
+        postData->AddElement(element);
+        request->SetPostData(postData);
+    }
+
+    // Tell chromium net to give us *all* response bytes via OnDownloadData
+    // (not the default "skip download body" behavior some flags imply).
+    request->SetFlags(UR_FLAG_ALLOW_STORED_CREDENTIALS);
+
+    CefRefPtr<StreamingURLClient> client =
+        new StreamingURLClient(onChunk, onComplete);
+    // nullptr request_context → default. Default context has the system
+    // proxy + cookies + cache, same as a normal page load.
+    CefURLRequest::Create(request, client, nullptr);
+}
+
 @end
 
 @implementation CEFBrowserBridge {
@@ -554,6 +708,29 @@ static CefRefPtr<NativeBrowserCEFApp> NativeBrowserCEFAppInstance;
     if (_browser) {
         _browser->GetHost()->CloseBrowser(true);
     }
+}
+
+- (void)extractPageTextWithCompletion:(void (^)(NSString * _Nullable))completion {
+    if (!completion) return;
+
+    // Snapshot guards. CefFrame::GetText is renderer-async, but the
+    // browser/frame pointers we feed it must be valid right now.
+    if (!_browser) {
+        dispatch_async(dispatch_get_main_queue(), ^{ completion(nil); });
+        return;
+    }
+    CefRefPtr<CefFrame> frame = _browser->GetMainFrame();
+    if (!frame) {
+        dispatch_async(dispatch_get_main_queue(), ^{ completion(nil); });
+        return;
+    }
+
+    // CefRefPtr<TextVisitor> binds the lifetime — visitor stays alive
+    // until CEF's internal Visit dispatch fires (then refcount drops
+    // and dealloc happens automatically). Completion block is copied
+    // by the visitor ctor.
+    CefRefPtr<TextVisitor> visitor = new TextVisitor(completion);
+    frame->GetText(visitor);
 }
 
 @end

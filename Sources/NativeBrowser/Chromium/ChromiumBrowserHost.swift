@@ -87,6 +87,19 @@ final class ChromiumBrowserHost: NSObject, BrowserHosting, CEFBrowserBridgeDeleg
         bridge.close()
     }
 
+    /// Extract current page's display text via CEF's CefFrame::GetText
+    /// (renderer-async). Completion fires on the main actor with the
+    /// text on success or nil if extraction failed (no browser, dead
+    /// frame, empty page). Used by Cmd+Shift+S summarize flow.
+    func extractPageText() async -> String? {
+        await withCheckedContinuation { continuation in
+            bridge.extractPageText { text in
+                // CEFBridge guarantees the callback is on main queue.
+                continuation.resume(returning: text)
+            }
+        }
+    }
+
     nonisolated func browserBridgeDidCreateBrowser() {
         Task { @MainActor [weak self] in
             guard let self else {

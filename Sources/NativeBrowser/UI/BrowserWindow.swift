@@ -22,6 +22,8 @@ final class BrowserWindow: NSWindow, NSWindowDelegate {
     var onNewTab: (() -> Void)?
     /// Closure → controller's reload (or stop if loading).
     var onReload: (() -> Void)?
+    /// Closure → controller's summarize current page (Cmd+Shift+S).
+    var onSummarize: (() -> Void)?
 
     private var allowClose = false
     /// Set in windowShouldClose: when the close came from a real mouseUp
@@ -61,9 +63,21 @@ final class BrowserWindow: NSWindow, NSWindowDelegate {
 
     private func handleAppShortcut(_ event: NSEvent) -> Bool {
         let mods = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
-        guard mods == .command,
-              let chars = event.charactersIgnoringModifiers?.lowercased()
+        guard let chars = event.charactersIgnoringModifiers?.lowercased()
         else { return false }
+
+        // Cmd+Shift+S → AI page summarize. Has to be checked before the
+        // plain-Cmd switch because the modifier set is different. Stays
+        // here (rather than in BrowserWindowController.handleKeyDown)
+        // so Chromium's own accelerator dispatch doesn't get a chance —
+        // some sites bind Cmd+Shift+S themselves (e.g. download dialogs)
+        // and we want ours to win unconditionally.
+        if mods == [.command, .shift], chars == "s" {
+            onSummarize?()
+            return true
+        }
+
+        guard mods == .command else { return false }
         switch chars {
         case "w":
             onCloseTab?()

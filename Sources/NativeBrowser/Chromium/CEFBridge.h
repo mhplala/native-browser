@@ -27,6 +27,20 @@ NS_ASSUME_NONNULL_BEGIN
 + (void)runMessageLoop;
 + (void)quitMessageLoop;
 + (void)shutdown;
+
+/// Issue a streaming POST using CEF's native network stack (chromium net,
+/// shared with all page loads — automatic system-proxy + ATS-friendly TLS
+/// + HTTP/2 + everything else chromium does for web requests).
+///
+/// Built for SSE / Chat Completions style endpoints where bytes trickle
+/// in over a single long-lived response. `onChunk` fires (on main queue)
+/// for every byte slice CEF receives; `onComplete` fires once at the
+/// end (or on error, with the NSError populated).
++ (void)streamPOST:(NSString *)url
+       bearerToken:(nullable NSString *)bearerToken
+              body:(NSData *)body
+           onChunk:(void (^)(NSData *chunk))onChunk
+        onComplete:(void (^)(NSError * _Nullable error))onComplete;
 @end
 
 @interface CEFBrowserBridge : NSObject
@@ -57,6 +71,18 @@ NS_ASSUME_NONNULL_BEGIN
 /// SetAsChild needs the parent NSView to be in a real window, so we
 /// defer createBrowser until then.
 - (void)containerViewDidMoveToWindow;
+
+/// Extract the current page's display text (post-render, no markup, what
+/// CefFrame::GetText returns — equivalent to document.body.innerText but
+/// skips invisible elements and respects whitespace collapse rules).
+///
+/// Async: CEF round-trips through the renderer process. Completion fires
+/// on the main queue with the extracted text on success, or nil on any
+/// failure path (no browser yet, no main frame, render process gone).
+/// On a fresh app://newtab tab the text will be the rendered HTML text
+/// of newtab.html — caller should treat very short text as "nothing
+/// interesting to summarize".
+- (void)extractPageTextWithCompletion:(void (^)(NSString * _Nullable text))completion;
 @end
 
 NS_ASSUME_NONNULL_END

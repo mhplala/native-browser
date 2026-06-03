@@ -279,6 +279,7 @@ if [[ "$WITH_CEF" == "1" ]]; then
     "$ROOT_DIR/Sources/NativeBrowser/Bookmarks/"*.swift \
     "$ROOT_DIR/Sources/NativeBrowser/ReadLater/"*.swift \
     "$ROOT_DIR/Sources/NativeBrowser/Weather/"*.swift \
+    "$ROOT_DIR/Sources/NativeBrowser/AI/"*.swift \
     "$ROOT_DIR/Sources/NativeBrowser/Chromium/BrowserHosting.swift" \
     "$ROOT_DIR/Sources/NativeBrowser/Chromium/EmptyBrowserHost.swift" \
     "$ROOT_DIR/Sources/NativeBrowser/Chromium/BrowserContainerView.swift" \
@@ -301,6 +302,7 @@ else
     "$ROOT_DIR/Sources/NativeBrowser/Bookmarks/"*.swift \
     "$ROOT_DIR/Sources/NativeBrowser/ReadLater/"*.swift \
     "$ROOT_DIR/Sources/NativeBrowser/Weather/"*.swift \
+    "$ROOT_DIR/Sources/NativeBrowser/AI/"*.swift \
     "$ROOT_DIR/Sources/NativeBrowser/Chromium/BrowserHosting.swift" \
     "$ROOT_DIR/Sources/NativeBrowser/Chromium/EmptyBrowserHost.swift" \
     "$ROOT_DIR/Sources/NativeBrowser/UI/"*.swift \

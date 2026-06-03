@@ -19,8 +19,12 @@ final class BrowserWindowController: NSWindowController, NSToolbarDelegate {
         static let readLater = NSToolbarItem.Identifier("readLater")
         static let newTab    = NSToolbarItem.Identifier("newtab")
         static let menu      = NSToolbarItem.Identifier("menu")
+        static let summarize = NSToolbarItem.Identifier("summarize")
     }
-    private let toolbarIdentifier = NSToolbar.Identifier("NativeBrowserMainToolbar")
+    // v2 — bumped 2026-06-01 so macOS forgets the cached toolbar layout
+    // and re-reads our toolbarDefaultItemIdentifiers (added Item.summarize).
+    // Bump again if we add more default items or change the order.
+    private let toolbarIdentifier = NSToolbar.Identifier("NativeBrowserMainToolbar.v3")
 
     // MARK: - Cached toolbar item references
     private var backItem: NSToolbarItem?
@@ -100,6 +104,9 @@ final class BrowserWindowController: NSWindowController, NSToolbarDelegate {
         }
         window.onNewTab = { [weak self] in
             self?.tabManager.createTab(url: "app://newtab")
+        }
+        window.onSummarize = { [weak self] in
+            self?.summarizeCurrentPage()
         }
         configureToolbar()
         configureContent()
@@ -210,6 +217,70 @@ final class BrowserWindowController: NSWindowController, NSToolbarDelegate {
         }
     }
 
+    // MARK: - AI page summarize (Cmd+Shift+S)
+
+    /// Cancels the in-flight summarize Task when the user fires Cmd+Shift+S
+    /// again or switches tabs. Without this, a slow LLM stream from a
+    /// previously-viewed tab would keep dribbling into the panel.
+    private var summarizeTask: Task<Void, Never>?
+
+    /// Menu action target: AI → Summarize Page (Cmd+Shift+S). NSApp's
+    /// menu dispatch finds this on the first responder chain. Forwards
+    /// to the private flow; `sender` ignored.
+    @objc func summarizePage(_ sender: Any?) {
+        summarizeCurrentPage()
+    }
+
+    /// Triggered by BrowserWindow.onSummarize. Pipeline:
+    ///   1. snapshot the active tab (so a mid-flight tab switch can't
+    ///      mis-attribute the result)
+    ///   2. CefFrame::GetText → page text on main actor
+    ///   3. POST to zhiwenai.cc Chat Completions (stream=true)
+    ///   4. each SSE chunk → SummaryPanel.appendChunk
+    private func summarizeCurrentPage() {
+        // Cancel any prior in-flight summarize. AsyncStream's onTermination
+        // tears down the underlying URLSession task too.
+        summarizeTask?.cancel()
+
+        let tab = tabManager.activeTab
+        let host = tab.browserHost as? ChromiumBrowserHost
+        guard let host else {
+            // Empty/stub host (no CEF). Nothing to summarize.
+            NSLog("summarizeCurrentPage: non-Chromium host, ignoring")
+            return
+        }
+
+        SummaryPanel.shared.showAndReset(anchoredTo: window)
+
+        summarizeTask = Task { [weak self] in
+            guard let self else { return }
+
+            // Step 1: extract
+            let raw = await host.extractPageText()
+            if Task.isCancelled { return }
+            guard let text = raw, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                SummaryPanel.shared.setStatus("没拿到页面文字（页面可能还没加载完？）")
+                return
+            }
+            let charCount = text.count
+            SummaryPanel.shared.setStatus("正在生成摘要（\(charCount.formatted()) 字）…")
+
+            // Step 2 + 3: stream
+            var receivedAny = false
+            for await chunk in SummaryService.summarize(pageText: text) {
+                if Task.isCancelled { break }
+                if !receivedAny {
+                    receivedAny = true
+                    SummaryPanel.shared.setStatus(nil)
+                }
+                SummaryPanel.shared.appendChunk(chunk)
+            }
+            if !receivedAny && !Task.isCancelled {
+                SummaryPanel.shared.setStatus("LLM 没返回内容")
+            }
+        }
+    }
+
     // MARK: - Menu actions (File menu backup path)
 
     @objc func newTabFromMenu(_ sender: Any?) {
@@ -229,13 +300,28 @@ final class BrowserWindowController: NSWindowController, NSToolbarDelegate {
         toolbar.allowsUserCustomization = false
         toolbar.showsBaselineSeparator = false
         window?.toolbar = toolbar
+
+        // Force-add the summarize button defensively. NSToolbar can pick
+        // up a cached layout (keyed on identifier) from the user defaults
+        // database; if anyone built this app before Item.summarize was
+        // added, the cached layout silently omits it. Setting toolbar
+        // *after* default-items are inserted by AppKit, then immediately
+        // inserting our item if missing, makes this robust.
+        DispatchQueue.main.async {
+            if !toolbar.items.contains(where: { $0.itemIdentifier == Item.summarize }) {
+                let insertAt = toolbar.items.firstIndex(where: { $0.itemIdentifier == Item.bookmark })
+                    ?? toolbar.items.count
+                toolbar.insertItem(withItemIdentifier: Item.summarize, at: insertAt)
+                NSLog("toolbar: force-inserted Item.summarize at %d", insertAt)
+            }
+        }
     }
 
     // Default layout:
     //   [←][→][↻]  flex  [address]  flex  [★][📑][+][⋯]
     // At runtime reconcileToolbar inserts pills to the left of address / active-pill.
     func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        [Item.back, Item.forward, Item.reload,
+        [Item.back, Item.forward, Item.reload, Item.summarize,
          .flexibleSpace,
          Item.address,
          .flexibleSpace,
@@ -248,6 +334,7 @@ final class BrowserWindowController: NSWindowController, NSToolbarDelegate {
             .flexibleSpace,
             Item.back, Item.forward, Item.reload,
             Item.address,
+            Item.summarize,
             Item.bookmark, Item.readLater,
             Item.newTab, Item.menu
         ]
@@ -294,6 +381,13 @@ final class BrowserWindowController: NSWindowController, NSToolbarDelegate {
             return reloadItem
         case Item.address:
             return makeAddressItem()
+        case Item.summarize:
+            // ✨ sparkles — same icon Apple uses for Writing Tools / Apple
+            // Intelligence in macOS 15. Clicking has the same effect as
+            // ⌘⇧S or the AI → Summarize Page menu item.
+            NSLog("toolbar: instantiating Item.summarize (sparkles button)")
+            return makeNativeItem(id: itemIdentifier, symbol: "sparkles",
+                                  label: "AI 摘要", action: #selector(summarizePage(_:)))
         case Item.bookmark:
             bookmarkItem = makeNativeItem(id: itemIdentifier, symbol: "star",
                                           label: "收藏", action: #selector(openBookmarks))
